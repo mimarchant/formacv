@@ -1,0 +1,130 @@
+<script setup lang="ts">
+import { sections, type Resume } from './defaults'
+import Icon from './Icon.vue'
+
+const cv = defineModel<Resume>({ required: true })
+defineProps<{ complete: boolean[] }>()
+defineEmits<{ reset: [] }>()
+const personal = [
+  ['name', 'Nombre completo', 'Nombre y apellidos'],
+  ['role', 'Cargo profesional', 'Ej. Desarrollador Frontend'],
+  ['email', 'Correo electrónico', 'nombre@correo.cl'],
+  ['phone', 'Teléfono', '+56 9 …'],
+  ['city', 'Ubicación', 'Ciudad, país'],
+  ['link', 'LinkedIn o portafolio', 'URL de tu perfil'],
+] as const
+const prompts = {
+  summary: 'Menciona tu especialidad, experiencia y un logro concreto.',
+  skills: 'Separa las habilidades con comas.',
+  langs: 'Ej. Inglés B2',
+  extra: 'Nombre, institución y año. Uno por línea.',
+}
+function move<T>(items: T[], i: number) {
+  if (i > 0) items.splice(i - 1, 0, ...items.splice(i, 1))
+}
+function remove(items: unknown[], i: number) {
+  if (window.confirm('¿Eliminar esta entrada del currículum?'))
+    items.splice(i, 1)
+}
+</script>
+
+<template>
+  <div id="editor">
+    <div v-if="cv.demo" class="example">
+      Datos de ejemplo
+      <button @click="$emit('reset')">Empezar de cero</button>
+    </div>
+    <details
+      v-for="([icon, title, key], i) in sections"
+      :key="key"
+      :open="i === 0"
+    >
+      <summary>
+        <i class="ico"><Icon :name="icon" /></i>{{ title }}
+        <i v-if="complete[i]" class="done"><Icon name="check" /></i>
+        <i class="chev"><Icon name="chev" /></i>
+      </summary>
+      <div v-if="key === 'name'" class="fields">
+        <label
+          v-for="([field, label, hint], n) in personal"
+          :key="field"
+          :class="{ full: n < 2 }"
+        >
+          {{ label
+          }}<input
+            v-model="cv[field]"
+            :placeholder="hint"
+            :type="
+              field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'
+            "
+          />
+        </label>
+      </div>
+      <template v-else-if="key === 'work' || key === 'edu'">
+        <div v-for="(item, n) in cv[key]" :key="n" class="fields">
+          <div class="full row">
+            <strong
+              >{{ key === 'work' ? 'Experiencia' : 'Estudio' }}
+              {{ n + 1 }}</strong
+            >
+            <div class="row">
+              <button v-if="n > 0" @click="move<unknown>(cv[key], n)">
+                Subir
+              </button>
+              <button class="danger" @click="remove(cv[key], n)">
+                Eliminar
+              </button>
+            </div>
+          </div>
+          <template v-if="'company' in item">
+            <label class="full">Cargo<input v-model="item.role" /></label>
+            <label>Empresa<input v-model="item.company" /></label>
+          </template>
+          <template v-else>
+            <label class="full"
+              >Título o programa<input v-model="item.degree"
+            /></label>
+            <label>Institución<input v-model="item.school" /></label>
+          </template>
+          <label
+            >Periodo<input
+              v-model="item.dates"
+              placeholder="Mar 2022 – Actualidad"
+          /></label>
+          <label v-if="'body' in item" class="full"
+            >Logros y responsabilidades
+            <textarea
+              v-model="item.body"
+              rows="5"
+              placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
+            ></textarea>
+          </label>
+        </div>
+        <button
+          v-if="key === 'work'"
+          class="add"
+          @click="cv.work.push({ role: '', company: '', dates: '', body: '' })"
+        >
+          + Agregar experiencia
+        </button>
+        <button
+          v-else
+          class="add"
+          @click="cv.edu.push({ school: '', degree: '', dates: '' })"
+        >
+          + Agregar estudios
+        </button>
+      </template>
+      <div v-else class="fields">
+        <label class="full"
+          >{{ title }}
+          <textarea
+            v-model="cv[key]"
+            :rows="key === 'summary' ? 6 : 4"
+            :placeholder="prompts[key]"
+          ></textarea>
+        </label>
+      </div>
+    </details>
+  </div>
+</template>
