@@ -4,7 +4,7 @@ import { sections, type Resume } from './defaults'
 import Icon from './Icon.vue'
 
 const cv = defineModel<Resume>({ required: true })
-defineProps<{ complete: boolean[] }>()
+defineProps<{ complete: boolean[]; name: string }>()
 defineEmits<{ reset: [] }>()
 const selected = ref<number | null>(0)
 const root = ref<HTMLElement>()
@@ -44,7 +44,7 @@ function remove(items: unknown[], i: number) {
 <template>
   <div id="editor" ref="root">
     <div class="intro">
-      <h1>Tu currículum</h1>
+      <h1>{{ name }}</h1>
       <button
         v-if="cv.demo"
         class="link"

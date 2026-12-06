@@ -1,34 +1,57 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
 import DesignPanel from './DesignPanel.vue'
-import { initialDesign } from './design'
+import MyResumes from './MyResumes.vue'
+import OfferForm from './OfferForm.vue'
+import {
+  storageKey,
+  restore,
+  baseId,
+  type Version,
+  type Portfolio,
+} from './portfolio'
 import Icon from './Icon.vue'
 import ResumeEditor from './ResumeEditor.vue'
 import ResumePreview from './ResumePreview.vue'
 import AtsReview from './AtsReview.vue'
-import { blank, demo, type Resume } from './defaults'
+import { blank, demo } from './defaults'
 import { buildLines, checks } from './resume'
 import { docx } from './docx'
 
-const storageKey = 'formacv.vue.v1'
-function load(): Resume {
-  try {
-    const saved = localStorage.getItem(storageKey)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      return {
-        ...blank(),
-        ...parsed,
-        design: { ...initialDesign(), ...parsed.design },
-      }
-    }
-  } catch {
-    /* El editor también funciona sin almacenamiento. */
-  }
-  return demo()
-}
-const cv = ref(load())
 const saved = ref(false)
+let recovery = false
+let legacyPending = false
+function load(): Portfolio {
+  try {
+    const data = localStorage.getItem(storageKey)
+    const legacy = localStorage.getItem('formacv.vue.v1')
+    legacyPending = !data && !!legacy
+    return restore(data, legacy)
+  } catch {
+    recovery = true
+    return restore(null, null)
+  }
+}
+const book = ref(load())
+const current = computed(() =>
+  book.value.items.find((v) => v.id === book.value.active)!,
+)
+const cv = computed({
+  get: () => current.value.cv,
+  set: (value) => {
+    current.value.cv = value
+  },
+})
+function select(id: string, review = false) {
+  book.value.active = id
+  wide.value = false
+  dialog.value?.close()
+  changeTab(review ? 2 : 0)
+}
+function create(v: Version, review = false) {
+  book.value.items.splice(1, 0, v)
+  select(v.id, review)
+}
 const tabs = ['Contenido', 'Diseño', 'Revisión ATS']
 const tab = ref(0)
 const editor = ref<InstanceType<typeof ResumeEditor>>()
@@ -39,6 +62,8 @@ const complete = computed(() => checks(cv.value))
 const dialog = ref<HTMLDialogElement>()
 const title = ref('')
 const modes = {
+  versions: 'Mis CV',
+  adapt: 'Adaptar a una oferta',
   options: 'Mi documento',
   rename: 'Nombre del documento',
   download: 'Descargar CV',
@@ -48,12 +73,17 @@ const modes = {
 const mode = ref<keyof typeof modes>('options')
 
 watch(
-  cv,
+  book,
   (data) => {
-    document.title = data.title + ' · FormaCV'
+    document.title = cv.value.title + ' · FormaCV'
     try {
+      if (recovery) return
       localStorage.setItem(storageKey, JSON.stringify(data))
       saved.value = true
+      if (legacyPending) {
+        legacyPending = false
+        localStorage.removeItem('formacv.vue.v1')
+      }
     } catch {
       saved.value = false
     }
@@ -64,7 +94,10 @@ watch(
 function show(which: keyof typeof modes) {
   mode.value = which
   title.value = cv.value.title
-  if (!dialog.value?.open) dialog.value?.showModal()
+  nextTick(() => {
+    if (!dialog.value?.open) dialog.value?.showModal()
+    dialog.value?.scrollTo(0, 0)
+  })
 }
 async function editSection(index: number) {
   changeTab(0)
@@ -76,7 +109,13 @@ function changeTab(value: number) {
   scroll.value?.scrollTo(0, 0)
 }
 function replaceDraft() {
-  cv.value = mode.value === 'example' ? demo() : blank()
+  const next = mode.value === 'example' ? demo() : blank()
+  next.title = cv.value.title
+  if (book.value.active !== baseId) {
+    next.job = cv.value.job
+    next.terms = cv.value.terms
+  }
+  cv.value = next
   dialog.value?.close()
   wide.value = false
   editSection(0)
@@ -106,6 +145,13 @@ function printCV() {
         <span>{{ cv.title }}</span><Icon name="pen" />
       </button>
       <div class="space"></div>
+      <button
+        class="libraryButton"
+        @click="show('versions')"
+        aria-label="Mis CV"
+      >
+        <Icon name="folder" /><span>Mis CV</span><b>{{ book.items.length }}</b>
+      </button>
       <span id="saved" role="status"
         ><Icon :name="saved ? 'save' : 'warn'" />{{
           saved ? 'Guardado localmente' : 'Sin guardado local'
@@ -140,8 +186,23 @@ function printCV() {
           </button>
         </nav>
         <div id="scroll" ref="scroll">
+          <div class="storageWarning" v-if="!saved" role="alert">
+            No se guardan los cambios. Descarga un respaldo desde Mis CV antes
+            de salir.
+          </div>
+          <div v-if="tab === 0" class="offerBar">
+            <button class="offerLaunch" @click="show('adapt')">
+              <i><Icon name="target" /></i
+              ><span
+                ><strong>Adaptar a una oferta</strong
+                ><small>Crea una versión para cada postulación</small></span
+              ><Icon name="plus" />
+            </button>
+          </div>
           <ResumeEditor
             ref="editor"
+            :key="book.active"
+            :name="book.active === baseId ? 'Tu currículum' : cv.title"
             v-show="tab === 0"
             v-model="cv"
             :complete="complete"
@@ -152,7 +213,9 @@ function printCV() {
             v-show="tab === 2"
             v-model="cv"
             :complete="complete"
-            :lines="lines"
+            :key="'review' + book.active"
+            :is-base="book.active === baseId"
+            @adapt="show('adapt')"
             @edit="editSection"
           />
         </div>
@@ -169,7 +232,12 @@ function printCV() {
         wide ? 'Volver al editor' : 'Vista previa'
       }}
     </button>
-    <dialog ref="dialog" aria-labelledby="modal-title">
+    <dialog
+      @close="mode = 'options'"
+      :class="{ large: mode === 'versions' || mode === 'adapt' }"
+      ref="dialog"
+      aria-labelledby="modal-title"
+    >
       <div class="row">
         <h2 id="modal-title">{{ modes[mode] }}</h2>
         <button aria-label="Cerrar" @click="dialog?.close()">
@@ -177,7 +245,19 @@ function printCV() {
         </button>
       </div>
       <div id="content">
-        <template v-if="mode === 'download'">
+        <MyResumes
+          v-if="mode === 'versions'"
+          v-model="book"
+          @select="select"
+          @create="create"
+          @adapt="show('adapt')"
+        />
+        <OfferForm
+          v-else-if="mode === 'adapt'"
+          :book="book"
+          @create="create($event, true)"
+        />
+        <template v-else-if="mode === 'download'">
           <p v-if="cv.demo">
             Este borrador comenzó con datos de ejemplo. Revisa todas las
             secciones antes de postular.
@@ -193,8 +273,8 @@ function printCV() {
         </template>
         <template v-else-if="mode === 'options'">
           <p>
-            Tu borrador se guarda en este navegador. Al borrar los datos del
-            sitio perderás los cambios.
+            Esta versión se guarda en tu navegador. Puedes respaldarla desde Mis
+            CV.
           </p>
           <button @click="show('rename')">Cambiar nombre</button>
           <button @click="show('reset')">Empezar de cero</button>
@@ -208,8 +288,13 @@ function printCV() {
         </template>
         <template v-else>
           <p>
-            Se reemplazará el borrador actual, incluida la oferta. Puedes
-            descargarlo antes de continuar.
+            Se reemplazará el contenido de «{{ cv.title }}».
+            {{
+              book.active === baseId
+                ? 'También se borrará su oferta.'
+                : 'Se conservará la oferta.'
+            }}
+            Las demás versiones quedarán intactas.
           </p>
           <button class="danger" @click="replaceDraft">
             {{
