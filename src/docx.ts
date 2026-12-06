@@ -1,3 +1,4 @@
+import { accents, headlineFont, initialDesign } from './design'
 import type { Line } from './resume'
 const esc = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -75,14 +76,17 @@ function archive(files: Record<string, string>) {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   })
 }
-export function makeWord(data: Line[]) {
+export function makeWord(data: Line[], design = initialDesign()) {
+  const accent = accents[design.accent].slice(1)
+  const centered = design.template === 'clasico'
+  const compact = design.compact
   const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   const ps = data
     .map(([c, text]) => {
       const size =
         (
           {
-            name: 48,
+            name: design.template === 'editorial' ? 52 : 48,
             role: 29,
             contact: 19,
             heading: 23,
@@ -93,15 +97,25 @@ export function makeWord(data: Line[]) {
       const bold = ['name', 'heading', 'position'].includes(c),
         keep = ['heading', 'position', 'name', 'meta'].includes(c)
       const color =
-        (
-          {
-            name: '132944',
-            heading: '183650',
-            role: '355373',
-            contact: '455368',
-            meta: '485D75',
-          } as Record<string, string>
-        )[c] || '263344'
+        c === 'heading' || c === 'role'
+          ? accent
+          : c === 'name'
+            ? '1C2134'
+            : c === 'meta' || c === 'contact'
+              ? '465065'
+              : '262B38'
+      const font = c === 'name' ? headlineFont(design) : design.font
+      const align = centered && ['name', 'role', 'contact'].includes(c)
+      const before =
+        c === 'heading'
+          ? compact
+            ? 145
+            : 240
+          : c === 'position'
+            ? compact
+              ? 70
+              : 115
+            : 0
       const safe = esc(c === 'heading' ? text.toUpperCase() : text)
         .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
         .replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')
@@ -109,13 +123,24 @@ export function makeWord(data: Line[]) {
         '<w:p><w:pPr>' +
         (keep ? '<w:keepNext/>' : '') +
         (c === 'heading'
-          ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="8E9CAD"/></w:pBdr>'
+          ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' +
+            accent +
+            '" /></w:pBdr>'
           : '') +
         '<w:spacing w:before="' +
-        (c === 'heading' ? 230 : c === 'position' ? 120 : 0) +
-        '" w:after="65" w:line="280" w:lineRule="auto"/>' +
+        before +
+        '" w:after="' +
+        (compact ? 35 : 65) +
+        '" w:line="' +
+        (compact ? 250 : 280) +
+        '"  w:lineRule="auto"/>' +
         (c === 'bullet' ? '<w:ind w:left="260" w:hanging="210"/>' : '') +
-        '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>' +
+        (align ? '<w:jc w:val="center"/>' : '') +
+        '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="' +
+        esc(font) +
+        '" w:hAnsi="' +
+        esc(font) +
+        '"/>' +
         (bold ? '<w:b/>' : '') +
         '<w:color w:val="' +
         color +
@@ -141,9 +166,9 @@ export function makeWord(data: Line[]) {
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:bottom="900" w:left="960" w:right="960" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>',
   })
 }
-export function docx(data: Line[], title: string) {
+export function docx(data: Line[], title: string, design = initialDesign()) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(makeWord(data))
+  a.href = URL.createObjectURL(makeWord(data, design))
   a.download = title.replace(/[\\/:*?"<>|]/g, '-') + '.docx'
   document.body.append(a)
   a.click()

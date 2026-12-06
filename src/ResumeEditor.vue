@@ -1,10 +1,23 @@
 <script setup lang="ts">
+import { ref, nextTick } from 'vue'
 import { sections, type Resume } from './defaults'
 import Icon from './Icon.vue'
 
 const cv = defineModel<Resume>({ required: true })
 defineProps<{ complete: boolean[] }>()
 defineEmits<{ reset: [] }>()
+const selected = ref<number | null>(0)
+const root = ref<HTMLElement>()
+async function openSection(i: number) {
+  selected.value = i
+  await nextTick()
+  const section = root.value?.querySelectorAll<HTMLElement>('.section')[i]
+  section?.scrollIntoView({ block: 'nearest' })
+  section
+    ?.querySelector<HTMLElement>('input,textarea,.add')
+    ?.focus({ preventScroll: true })
+}
+defineExpose({ openSection })
 const personal = [
   ['name', 'Nombre completo', 'Nombre y apellidos'],
   ['role', 'Cargo profesional', 'Ej. Desarrollador Frontend'],
@@ -29,102 +42,129 @@ function remove(items: unknown[], i: number) {
 </script>
 
 <template>
-  <div id="editor">
-    <div v-if="cv.demo" class="example">
-      Datos de ejemplo
-      <button @click="$emit('reset')">Empezar de cero</button>
+  <div id="editor" ref="root">
+    <div class="intro">
+      <h1>Tu currículum</h1>
+      <button
+        v-if="cv.demo"
+        class="link"
+        title="Borrar datos de ejemplo"
+        @click="$emit('reset')"
+      >
+        <Icon name="undo" />Borrar ejemplo
+      </button>
     </div>
-    <details
+    <section
       v-for="([icon, title, key], i) in sections"
       :key="key"
-      :open="i === 0"
+      class="section"
+      :class="{ open: selected === i }"
     >
-      <summary>
+      <button
+        class="sectionTitle"
+        :aria-expanded="selected === i"
+        :aria-controls="'fields-' + key"
+        @click="selected = selected === i ? null : i"
+      >
         <i class="ico"><Icon :name="icon" /></i>{{ title }}
-        <i v-if="complete[i]" class="done"><Icon name="check" /></i>
+        <span class="space"></span>
+        <i v-if="complete[i]" class="done" aria-label="Completo"
+          ><Icon name="tick"
+        /></i>
         <i class="chev"><Icon name="chev" /></i>
-      </summary>
-      <div v-if="key === 'name'" class="fields">
-        <label
-          v-for="([field, label, hint], n) in personal"
-          :key="field"
-          :class="{ full: n < 2 }"
-        >
-          {{ label
-          }}<input
-            v-model="cv[field]"
-            :placeholder="hint"
-            :type="
-              field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'
-            "
-          />
-        </label>
-      </div>
-      <template v-else-if="key === 'work' || key === 'edu'">
-        <div v-for="(item, n) in cv[key]" :key="n" class="fields">
-          <div class="full row">
-            <strong
-              >{{ key === 'work' ? 'Experiencia' : 'Estudio' }}
-              {{ n + 1 }}</strong
-            >
-            <div class="row">
-              <button v-if="n > 0" @click="move<unknown>(cv[key], n)">
-                Subir
-              </button>
-              <button class="danger" @click="remove(cv[key], n)">
-                Eliminar
-              </button>
-            </div>
-          </div>
-          <template v-if="'company' in item">
-            <label class="full">Cargo<input v-model="item.role" /></label>
-            <label>Empresa<input v-model="item.company" /></label>
-          </template>
-          <template v-else>
-            <label class="full"
-              >Título o programa<input v-model="item.degree"
-            /></label>
-            <label>Institución<input v-model="item.school" /></label>
-          </template>
+      </button>
+      <div v-show="selected === i" :id="'fields-' + key">
+        <div v-if="key === 'name'" class="fields">
           <label
-            >Periodo<input
-              v-model="item.dates"
-              placeholder="Mar 2022 – Actualidad"
-          /></label>
-          <label v-if="'body' in item" class="full"
-            >Logros y responsabilidades
+            v-for="([field, label, hint], n) in personal"
+            :key="field"
+            :class="{ full: n < 2 }"
+          >
+            {{ label
+            }}<span class="control"
+              ><Icon
+                v-if="n > 1"
+                :name="['', '', 'mail', 'phone', 'pin', 'link'][n]" /><input
+                v-model="cv[field]"
+                :placeholder="hint"
+                :type="
+                  field === 'email'
+                    ? 'email'
+                    : field === 'phone'
+                      ? 'tel'
+                      : 'text'
+                "
+            /></span>
+          </label>
+        </div>
+        <template v-else-if="key === 'work' || key === 'edu'">
+          <div v-for="(item, n) in cv[key]" :key="n" class="fields">
+            <div class="full row">
+              <strong
+                >{{ key === 'work' ? 'Experiencia' : 'Estudio' }}
+                {{ n + 1 }}</strong
+              >
+              <div class="row">
+                <button v-if="n > 0" @click="move<unknown>(cv[key], n)">
+                  Subir
+                </button>
+                <button class="danger" @click="remove(cv[key], n)">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+            <template v-if="'company' in item">
+              <label class="full">Cargo<input v-model="item.role" /></label>
+              <label>Empresa<input v-model="item.company" /></label>
+            </template>
+            <template v-else>
+              <label class="full"
+                >Título o programa<input v-model="item.degree"
+              /></label>
+              <label>Institución<input v-model="item.school" /></label>
+            </template>
+            <label
+              >Periodo<input
+                v-model="item.dates"
+                placeholder="Mar 2022 – Actualidad"
+            /></label>
+            <label v-if="'body' in item" class="full"
+              >Logros y responsabilidades
+              <textarea
+                v-model="item.body"
+                rows="5"
+                placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
+              ></textarea>
+            </label>
+          </div>
+          <button
+            v-if="key === 'work'"
+            class="add"
+            @click="
+              cv.work.push({ role: '', company: '', dates: '', body: '' })
+            "
+          >
+            + Agregar experiencia
+          </button>
+          <button
+            v-else
+            class="add"
+            @click="cv.edu.push({ school: '', degree: '', dates: '' })"
+          >
+            + Agregar estudios
+          </button>
+        </template>
+        <div v-else class="fields">
+          <label class="full"
+            >{{ title }}
             <textarea
-              v-model="item.body"
-              rows="5"
-              placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
+              v-model="cv[key]"
+              :rows="key === 'summary' ? 6 : 4"
+              :placeholder="prompts[key]"
             ></textarea>
           </label>
         </div>
-        <button
-          v-if="key === 'work'"
-          class="add"
-          @click="cv.work.push({ role: '', company: '', dates: '', body: '' })"
-        >
-          + Agregar experiencia
-        </button>
-        <button
-          v-else
-          class="add"
-          @click="cv.edu.push({ school: '', degree: '', dates: '' })"
-        >
-          + Agregar estudios
-        </button>
-      </template>
-      <div v-else class="fields">
-        <label class="full"
-          >{{ title }}
-          <textarea
-            v-model="cv[key]"
-            :rows="key === 'summary' ? 6 : 4"
-            :placeholder="prompts[key]"
-          ></textarea>
-        </label>
       </div>
-    </details>
+    </section>
   </div>
 </template>

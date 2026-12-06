@@ -5,6 +5,7 @@ import { suggest } from './keywords'
 import { compare, type Line } from './resume'
 import Icon from './Icon.vue'
 const cv = defineModel<Resume>({ required: true })
+defineEmits<{ edit: [index: number] }>()
 const props = defineProps<{ complete: boolean[]; lines: Line[] }>()
 const result = computed(() => compare(props.lines, cv.value.terms))
 const tips = [
@@ -15,24 +16,33 @@ const tips = [
   'Incluye habilidades relevantes para el cargo.',
 ]
 function changeOffer(event: Event) {
+  const isAutomatic =
+    !cv.value.terms.trim() || cv.value.terms === suggest(cv.value.job)
   cv.value.job = (event.target as HTMLTextAreaElement).value
-  cv.value.terms = suggest(cv.value.job)
+  if (isAutomatic) cv.value.terms = suggest(cv.value.job)
 }
 </script>
 <template>
-  <div id="review">
-    <h2>Revisión del CV</h2>
-    <div
-      v-for="(tip, i) in tips"
-      :key="tip"
-      class="flag"
-      :class="{ warn: !complete[i] }"
-    >
-      <Icon :name="complete[i] ? 'check' : 'warn'" />{{
-        complete[i] ? sections[i][1] + ' · completo' : tip
-      }}
+  <div id="review" class="panel">
+    <h1>Revisión ATS</h1>
+    <p>Revisa tus datos y compara tu experiencia con una oferta.</p>
+    <div class="checklist">
+      <div class="row">
+        <h2>Secciones básicas</h2>
+        <strong>{{ complete.slice(0, 5).filter(Boolean).length }} de 5</strong>
+      </div>
+      <button
+        v-for="(tip, i) in tips"
+        :key="tip"
+        class="flag"
+        :class="{ warn: !complete[i] }"
+        @click="$emit('edit', i)"
+      >
+        <Icon :name="complete[i] ? 'check' : 'warn'" />
+        {{ complete[i] ? sections[i][1] : tip }}
+        <span class="space"></span><Icon name="pen" />
+      </button>
     </div>
-    <p>La plantilla usa una sola columna y texto seleccionable.</p>
     <h2>Comparar con una oferta</h2>
     <label
       >Pega la descripción del cargo
@@ -52,9 +62,16 @@ function changeOffer(event: Event) {
       ></textarea>
     </label>
     <p>
-      Separa los requisitos con comas. Si cambias la oferta, se actualizarán las
-      sugerencias.
+      Separa los términos con comas. Puedes ajustar las sugerencias y conservar
+      tus cambios al editar la oferta.
     </p>
+    <button
+      class="link"
+      v-if="cv.job && cv.terms !== suggest(cv.job)"
+      @click="cv.terms = suggest(cv.job)"
+    >
+      Volver a sugerir términos
+    </button>
     <div id="results" aria-live="polite">
       <template v-if="result.total">
         <h2>

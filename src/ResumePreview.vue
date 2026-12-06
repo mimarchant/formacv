@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { accents, headlineFont, type Design } from './design'
 import type { Line } from './resume'
 import Icon from './Icon.vue'
-const props = defineProps<{ lines: Line[]; wide: boolean }>()
+const props = defineProps<{ lines: Line[]; wide: boolean; design: Design }>()
 defineEmits<{ toggle: [] }>()
 const view = ref<HTMLElement>()
 const paper = ref<HTMLElement>()
@@ -10,7 +11,7 @@ const width = ref(794)
 const height = ref(1123)
 const zoom = ref(0)
 const scale = computed(
-  () => zoom.value || Math.min(1, (width.value * 0.89) / 794),
+  () => zoom.value || Math.min(1, (width.value * 0.86) / 794),
 )
 const label = computed(() =>
   props.wide ? 'Volver al editor' : 'Ampliar vista previa',
@@ -38,7 +39,7 @@ function adjust(step: number) {
 <template>
   <section id="stage">
     <div class="tools">
-      <b><Icon name="eye" />Vista previa</b>
+      <b>Vista previa</b><span class="size">A4</span>
       <div class="space"></div>
       <div class="zoom">
         <button
@@ -75,8 +76,14 @@ function adjust(step: number) {
       >
         <article
           id="paper"
+          :class="[design.template, { compact: design.compact }]"
+          :style="{
+            '--accent': accents[design.accent],
+            '--headline': headlineFont(design),
+            '--font': design.font,
+            transform: 'scale(' + scale + ')',
+          }"
           ref="paper"
-          :style="{ transform: 'scale(' + scale + ')' }"
         >
           <template v-if="!lines.length">
             <p class="name" style="color: #8d98a7">Tu nombre</p>
