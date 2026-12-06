@@ -1,0 +1,325 @@
+.libraryButton,
+.outlined,
+select {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: white;
+  padding: 10px 12px;
+  font:
+    600 14px 'Segoe UI',
+    sans-serif;
+  color: #36364d;
+}
+.libraryButton {
+  gap: 7px;
+  height: 40px;
+  white-space: nowrap;
+}
+.libraryButton b {
+  display: inline-grid;
+  place-items: center;
+  color: #5b3dcc;
+  background: #eee9ff;
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.libraryButton svg {
+  color: var(--violet);
+}
+.offerLaunch {
+  width: 100%;
+  border-radius: 14px;
+  text-align: left;
+  padding: 15px 17px;
+  gap: 13px;
+  margin: 0 0 22px;
+  background: linear-gradient(110deg, #ede8ff, #f6f5ff);
+  color: #372676;
+  border: 1px solid #ded6ff;
+}
+.offerLaunch:hover {
+  border-color: #8d75e8;
+}
+.offerLaunch i {
+  padding: 9px;
+  background: white;
+  border-radius: 11px;
+  color: #6543de;
+  box-shadow: 0 2px 6px #5129a111;
+}
+.offerLaunch i svg {
+  width: 23px;
+  height: 23px;
+}
+.offerLaunch span {
+  flex: 1;
+}
+.offerLaunch strong,
+.offerLaunch small {
+  display: block;
+}
+.offerLaunch strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.offerLaunch small {
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+  color: #61558a;
+}
+#editor h1,
+#review h1,
+.versionName,
+.group,
+.offerDetails,
+.previewName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.intro button {
+  flex: none;
+}
+dialog.large {
+  width: min(540px, 94%);
+  max-height: 89dvh;
+  overflow: auto;
+}
+.large form select,
+.submit {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.large form .link {
+  margin-top: 7px;
+}
+.library-actions,
+.version .small,
+.sortBox {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.library-actions {
+  margin-bottom: 20px;
+}
+.version {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.version.current {
+  background: #faf9ff;
+  border-color: #c8bafa;
+}
+.versionName {
+  flex: 1;
+  display: block;
+  text-align: left;
+  padding: 5px;
+}
+.versionName span {
+  color: #6246cf;
+  display: block;
+  font-size: 13px;
+}
+.versionName strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.version .small {
+  justify-content: start;
+  margin-top: 6px;
+  gap: 3px;
+}
+.version .small button {
+  font-size: 13px;
+  padding: 7px 6px;
+}
+.version select {
+  padding: 7px 4px;
+  font-size: 13px;
+}
+dialog .help,
+#review .help,
+.coverage p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 9px 0;
+  color: #565c74;
+}
+.deletion {
+  padding: 12px;
+  border-radius: 9px;
+  background: #fff1f2;
+}
+.import input {
+  font-size: 14px;
+}
+.storageWarning {
+  margin-bottom: 14px;
+  background: #fff2d6;
+  color: #783912;
+  padding: 12px;
+  border-radius: 10px;
+}
+#review summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+.offerDetails,
+.group {
+  border-bottom: 1px solid var(--border);
+  padding: 17px 0;
+}
+.newVersion {
+  margin-top: 12px;
+}
+.coverage {
+  margin: 20px 0 10px;
+  padding: 17px;
+  background: #f5f3ff;
+  border-radius: 14px;
+}
+.coverage strong {
+  color: var(--violet);
+}
+#review .coverage p {
+  margin: 10px 0 0;
+}
+.meter {
+  display: flex;
+  background: #e2dcfa;
+  height: 7px;
+  margin-top: 13px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.meter i {
+  background: var(--violet);
+  border-radius: inherit;
+}
+.sortBox {
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.sortBox .primary {
+  width: 100%;
+}
+#review .sortBox p {
+  margin: 0;
+}
+#review .group h3 {
+  margin-top: 0;
+}
+.mention {
+  width: 100%;
+  text-align: left;
+  padding: 9px 4px;
+}
+.mention span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+.mention svg {
+  width: 14px;
+  color: var(--muted);
+}
+.quote {
+  margin-top: 7px;
+  background: #eff9f5;
+  color: #135641;
+  padding: 11px;
+  border-radius: 9px;
+}
+#review .quote p {
+  margin-bottom: 0;
+}
+@media (max-width: 1150px) {
+  header {
+    gap: 9px;
+  }
+  #rename span {
+    max-width: 16vw;
+  }
+}
+@media (max-width: 1000px) {
+  header #saved {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .libraryButton span,
+  .libraryButton b {
+    display: none;
+  }
+  .libraryButton {
+    width: 36px;
+    height: 36px;
+    padding: 5px;
+  }
+  header {
+    gap: 6px;
+  }
+  header .more {
+    width: 34px;
+    height: 36px;
+  }
+  header #download {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .offerLaunch {
+    padding: 12px;
+    gap: 9px;
+  }
+  .offerLaunch small {
+    font-size: 12px;
+  }
+  .offerLaunch strong {
+    font-size: 15px;
+  }
+  .offerLaunch i {
+    padding: 6px;
+  }
+  .library-actions button {
+    width: 100%;
+  }
+  .version .row:first-child {
+    flex-wrap: wrap;
+  }
+  .versionName {
+    min-width: 125px;
+  }
+  dialog.large {
+    padding: 16px;
+  }
+  .version .small button {
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 390px) {
+  header #download svg {
+    display: none;
+  }
+  header .brand {
+    font-size: 18px;
+  }
+  header {
+    padding-inline: 10px;
+  }
+  .offerLaunch > svg {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  header .brand span {
+    display: none;
+  }
+}

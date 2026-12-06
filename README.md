@@ -23,12 +23,22 @@ En **Diseño** puedes cambiar la plantilla, la tipografía del cuerpo, el color 
 
 En **Descargar CV**, elige Word o usa la impresión del navegador para guardar un PDF en A4. Desactiva encabezados y pies de página. Revisa los saltos de página en la vista de impresión.
 
-Se conserva un solo borrador en localStorage por origen y navegador. Si abres la aplicación desde otra dirección o archivo, el borrador anterior no se transfiere. Descarga una copia antes de borrar datos del navegador o reemplazar el borrador.
+## Versiones por oferta
+
+Desde **Adaptar a una oferta**, elige el CV de origen, nombra la copia y pega la descripción del cargo. Prueba la oferta de ejemplo para ver qué términos aparecen en logros, cuáles figuran en otras secciones y cuáles faltan. Abre cada coincidencia en los logros para leer la línea correspondiente.
+
+**Priorizar logros y habilidades** ordena las líneas de cada empleo y las habilidades separadas por comas según las coincidencias. Puedes deshacer el cambio antes de editar esos campos o salir de la versión. El CV base se mantiene intacto.
+
+En **Mis CV** puedes duplicar, abrir, eliminar copias y registrar el estado de cada postulación. El navegador guarda las versiones en localStorage y migra el borrador anterior al CV base. Cada dirección y navegador tiene su propio almacenamiento. Evita editar en varias pestañas a la vez.
+
+Usa **Respaldar** para guardar un JSON por versión antes de borrar datos del navegador o cambiar de equipo. Incluye datos personales, diseño y oferta. Guárdalo en privado. **Importar respaldo de FormaCV** crea una copia en estado Preparando.
 
 ## Código
 
 - `src/DesignPanel.vue` y `src/design.ts` definen la apariencia compartida con Word y PDF.
-- `src/App.vue` controla el borrador, la navegación y las descargas.
+- `src/portfolio.ts` y `src/MyResumes.vue` gestionan versiones y respaldos.
+- `src/OfferForm.vue` y `src/match.ts` permiten adaptar el CV y comparar logros.
+- `src/App.vue` controla el documento activo, la navegación y las descargas.
 - `src/ResumeEditor.vue` contiene los formularios y la gestión de entradas.
 - `src/ResumePreview.vue` ajusta la vista previa al espacio disponible.
 - `src/AtsReview.vue` presenta los campos pendientes y las coincidencias.

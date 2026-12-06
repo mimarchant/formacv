@@ -1,31 +1,155 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { sections, type Resume } from './defaults'
 import { suggest } from './keywords'
-import { compare, type Line } from './resume'
+import { analyze, prioritize } from './match'
 import Icon from './Icon.vue'
 const cv = defineModel<Resume>({ required: true })
-defineEmits<{ edit: [index: number] }>()
-const props = defineProps<{ complete: boolean[]; lines: Line[] }>()
-const result = computed(() => compare(props.lines, cv.value.terms))
+defineEmits<{ edit: [index: number]; adapt: [] }>()
+defineProps<{ complete: boolean[]; isBase: boolean }>()
+const initiallyEmpty = !cv.value.job
+const result = computed(() => analyze(cv.value))
+const proposal = computed(() => prioritize(cv.value))
+const current = computed(() => ({
+  skills: cv.value.skills,
+  bodies: cv.value.work.map((j) => j.body),
+}))
+const canSort = computed(
+  () => JSON.stringify(current.value) !== JSON.stringify(proposal.value),
+)
+const undo = ref<{ previous: typeof current.value; applied: string }>()
+watch(current, (value) => {
+  if (undo.value && JSON.stringify(value) !== undo.value.applied)
+    undo.value = undefined
+})
+function apply(values: typeof current.value) {
+  cv.value.skills = values.skills
+  cv.value.work.forEach((job, i) => (job.body = values.bodies[i]))
+}
+function order() {
+  const next = proposal.value
+  undo.value = { previous: current.value, applied: JSON.stringify(next) }
+  apply(next)
+}
+function restoreOrder() {
+  if (undo.value) apply(undo.value.previous)
+  undo.value = undefined
+}
 const tips = [
   'Completa nombre, cargo, correo válido y teléfono.',
   'Agrega un resumen de tu experiencia.',
-  'Completa cargo, empresa, fechas y logros de cada empleo.',
-  'Indica título, institución y periodo de estudios.',
-  'Incluye habilidades relevantes para el cargo.',
+  'Completa cargo, empresa, fechas y logros.',
+  'Indica título, institución y periodo.',
+  'Incluye habilidades relevantes.',
 ]
 function changeOffer(event: Event) {
-  const isAutomatic =
+  const automatic =
     !cv.value.terms.trim() || cv.value.terms === suggest(cv.value.job)
   cv.value.job = (event.target as HTMLTextAreaElement).value
-  if (isAutomatic) cv.value.terms = suggest(cv.value.job)
+  if (automatic) cv.value.terms = suggest(cv.value.job)
 }
 </script>
 <template>
-  <div id="review" class="panel">
-    <h1>Revisión ATS</h1>
-    <p>Revisa tus datos y compara tu experiencia con una oferta.</p>
+  <section id="review" class="panel">
+    <h1>{{ isBase ? 'Revisión ATS' : cv.title }}</h1>
+    <button v-if="isBase" class="link newVersion" @click="$emit('adapt')">
+      <Icon name="target" />Crear una versión para una oferta
+    </button>
+    <details class="offerDetails" :open="isBase || initiallyEmpty">
+      <summary>Oferta y palabras clave</summary>
+      <label
+        >Descripción del cargo<textarea
+          :value="cv.job"
+          rows="4"
+          placeholder="Pega los requisitos de la oferta…"
+          @input="changeOffer"
+        ></textarea>
+      </label>
+      <label
+        >Palabras clave para comparar<textarea
+          v-model="cv.terms"
+          rows="3"
+          placeholder="Separa los términos con comas"
+        ></textarea>
+      </label>
+      <p class="help">
+        Edita los términos sugeridos y separa cada requisito con una coma.
+      </p>
+      <button
+        v-if="cv.job && cv.terms !== suggest(cv.job)"
+        class="link"
+        @click="cv.terms = suggest(cv.job)"
+      >
+        Volver a sugerir términos
+      </button>
+    </details>
+    <div v-if="result.total" id="results">
+      <div class="coverage" aria-live="polite">
+        <div class="row">
+          <h2>Coincidencias</h2>
+          <strong>{{ result.found }} de {{ result.total }}</strong>
+        </div>
+        <div class="meter" aria-hidden="true">
+          <i :style="{ width: (100 * result.found) / result.total + '%' }" />
+        </div>
+        <p>
+          Presencia literal de los términos seleccionados. Este recuento no
+          predice la selección.
+        </p>
+      </div>
+      <div v-if="!isBase && (canSort || undo)" class="sortBox">
+        <template v-if="undo">
+          <strong>Orden actualizado</strong>
+          <button class="link" @click="restoreOrder">
+            <Icon name="undo" />Deshacer
+          </button>
+        </template>
+        <template v-else>
+          <button class="primary" @click="order">
+            Priorizar logros y habilidades
+          </button>
+          <p class="help">
+            Pone primero las habilidades y los logros con más coincidencias
+            dentro de cada empleo. Conserva tu texto y las fechas.
+          </p>
+        </template>
+      </div>
+      <div v-if="result.missing.length" class="group">
+        <h3>Sin mencionar · {{ result.missing.length }}</h3>
+        <span v-for="term in result.missing" :key="term" class="tag miss">{{
+          term
+        }}</span>
+        <p class="help">
+          Si tienes esa experiencia, describe dónde la aplicaste y qué resultado
+          obtuviste.
+        </p>
+        <button class="link" @click="$emit('edit', 2)">
+          Editar experiencia
+        </button>
+      </div>
+      <div v-if="result.mentioned.length" class="group">
+        <h3>Fuera de los logros · {{ result.mentioned.length }}</h3>
+        <p class="help">
+          Elige un término para editar la sección donde aparece.
+        </p>
+        <button
+          v-for="m in result.mentioned"
+          :key="m.term"
+          class="mention"
+          @click="$emit('edit', m.section)"
+        >
+          {{ m.term }}<span>{{ m.source }}</span
+          ><Icon name="pen" />
+        </button>
+      </div>
+      <div v-if="result.evidence.length" class="group">
+        <h3>En tus logros · {{ result.evidence.length }}</h3>
+        <details v-for="m in result.evidence" :key="m.term" class="quote">
+          <summary>{{ m.term }} · {{ m.source }}</summary>
+          <p>{{ m.text }}</p>
+        </details>
+      </div>
+    </div>
     <div class="checklist">
       <div class="row">
         <h2>Secciones básicas</h2>
@@ -38,60 +162,10 @@ function changeOffer(event: Event) {
         :class="{ warn: !complete[i] }"
         @click="$emit('edit', i)"
       >
-        <Icon :name="complete[i] ? 'check' : 'warn'" />
-        {{ complete[i] ? sections[i][1] : tip }}
-        <span class="space"></span><Icon name="pen" />
+        <Icon :name="complete[i] ? 'check' : 'warn'" />{{
+          complete[i] ? sections[i][1] : tip
+        }}<span class="space" /><Icon name="pen" />
       </button>
     </div>
-    <h2>Comparar con una oferta</h2>
-    <label
-      >Pega la descripción del cargo
-      <textarea
-        :value="cv.job"
-        rows="6"
-        placeholder="Incluye los requisitos de la oferta…"
-        @input="changeOffer"
-      ></textarea>
-    </label>
-    <label
-      >Palabras clave para comparar
-      <textarea
-        v-model="cv.terms"
-        rows="3"
-        placeholder="Vue, gestión de proyectos, inglés"
-      ></textarea>
-    </label>
-    <p>
-      Separa los términos con comas. Puedes ajustar las sugerencias y conservar
-      tus cambios al editar la oferta.
-    </p>
-    <button
-      class="link"
-      v-if="cv.job && cv.terms !== suggest(cv.job)"
-      @click="cv.terms = suggest(cv.job)"
-    >
-      Volver a sugerir términos
-    </button>
-    <div id="results" aria-live="polite">
-      <template v-if="result.total">
-        <h2>
-          {{ result.found.length }} de {{ result.total }} términos en tu CV
-        </h2>
-        <h3 v-if="result.found.length">Encontrados</h3>
-        <span v-for="term in result.found" :key="term" class="tag">{{
-          term
-        }}</span>
-        <h3 v-if="result.missing.length">No encontrados</h3>
-        <span v-for="term in result.missing" :key="term" class="tag miss">{{
-          term
-        }}</span>
-        <p style="margin-top: 16px">
-          La comparación es textual y puede omitir sinónimos. Agrega solo
-          competencias que puedas demostrar. Este recuento no predice la
-          selección.
-        </p>
-      </template>
-      <p v-else>Agrega palabras clave para ver las coincidencias.</p>
-    </div>
-  </div>
+  </section>
 </template>
