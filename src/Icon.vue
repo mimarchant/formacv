@@ -1,5 +1,12 @@
 <script setup lang="ts">
 const paths: Record<string, string> = {
+  design: 'M3 4h18v6H3zM7 4v6m9-6v6M12 10v4m-2 0h4v6a2 2 0 0 1-4 0z',
+  tick: 'M5 12l4 4L19 6',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  phone: 'M4 3h5l2 5-3 2q2 4 6 6l2-3 5 2v5Q6 22 3 5z',
+  pin: 'M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+  undo: 'M3 10h11a6 6 0 0 1 0 12h-3M8 5l-5 5 5 5',
   pen: 'M15 5l4 4M4 16L17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   more: 'M5 12h.1M12 12h.1M19 12h.1',

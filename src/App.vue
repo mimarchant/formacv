@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
+import DesignPanel from './DesignPanel.vue'
+import { initialDesign } from './design'
 import Icon from './Icon.vue'
 import ResumeEditor from './ResumeEditor.vue'
 import ResumePreview from './ResumePreview.vue'
@@ -12,7 +14,14 @@ const storageKey = 'formacv.vue.v1'
 function load(): Resume {
   try {
     const saved = localStorage.getItem(storageKey)
-    if (saved) return JSON.parse(saved)
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      return {
+        ...blank(),
+        ...parsed,
+        design: { ...initialDesign(), ...parsed.design },
+      }
+    }
   } catch {
     /* El editor también funciona sin almacenamiento. */
   }
@@ -20,7 +29,9 @@ function load(): Resume {
 }
 const cv = ref(load())
 const saved = ref(false)
-const review = ref(false)
+const tabs = ['Contenido', 'Diseño', 'Revisión ATS']
+const tab = ref(0)
+const editor = ref<InstanceType<typeof ResumeEditor>>()
 const wide = ref(false)
 const scroll = ref<HTMLElement>()
 const lines = computed(() => buildLines(cv.value))
@@ -55,18 +66,23 @@ function show(which: keyof typeof modes) {
   title.value = cv.value.title
   if (!dialog.value?.open) dialog.value?.showModal()
 }
-function changeTab(value: boolean) {
-  review.value = value
+async function editSection(index: number) {
+  changeTab(0)
+  await nextTick()
+  editor.value?.openSection(index)
+}
+function changeTab(value: number) {
+  tab.value = value
   scroll.value?.scrollTo(0, 0)
 }
 function replaceDraft() {
   cv.value = mode.value === 'example' ? demo() : blank()
   dialog.value?.close()
   wide.value = false
-  changeTab(false)
+  editSection(0)
 }
 function downloadWord() {
-  docx(lines.value, cv.value.title)
+  docx(lines.value, cv.value.title, cv.value.design)
   dialog.value?.close()
 }
 function rename() {
@@ -82,25 +98,24 @@ function printCV() {
   <div class="workspace" :class="{ wide }">
     <header>
       <div class="brand">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path
-            fill="#bcf673"
-            d="M3 5h30l-5 8H3zm0 11h22l-5 8H3zm0 11h14l-4 6H3z"
-          />
-        </svg>
-        FormaCV
+        <img src="/favicon.svg" width="34" height="34" alt="" /><span
+          >Forma<strong>CV</strong></span
+        >
       </div>
       <button id="rename" @click="show('rename')">
-        <span>{{ cv.title }}</span
-        ><Icon name="pen" />
+        <span>{{ cv.title }}</span><Icon name="pen" />
       </button>
       <div class="space"></div>
       <span id="saved" role="status"
         ><Icon :name="saved ? 'save' : 'warn'" />{{
-          saved ? 'Guardado en este navegador' : 'Sin guardado local'
+          saved ? 'Guardado localmente' : 'Sin guardado local'
         }}</span
       >
-      <button aria-label="Opciones del documento" @click="show('options')">
+      <button
+        class="more"
+        aria-label="Opciones del documento"
+        @click="show('options')"
+      >
         <Icon name="more" />
       </button>
       <button
@@ -114,30 +129,40 @@ function printCV() {
     </header>
     <main>
       <section id="side">
-        <nav>
-          <button :class="{ active: !review }" @click="changeTab(false)">
-            <Icon name="pen" />Editar CV
-          </button>
-          <button :class="{ active: review }" @click="changeTab(true)">
-            <Icon name="scan" />Revisión ATS
+        <nav aria-label="Editor">
+          <button
+            v-for="(label, index) in tabs"
+            :key="label"
+            :aria-pressed="tab === index"
+            @click="changeTab(index)"
+          >
+            <Icon :name="['file', 'design', 'scan'][index]" />{{ label }}
           </button>
         </nav>
         <div id="scroll" ref="scroll">
           <ResumeEditor
-            v-show="!review"
+            ref="editor"
+            v-show="tab === 0"
             v-model="cv"
             :complete="complete"
             @reset="show('reset')"
           />
+          <DesignPanel v-show="tab === 1" v-model="cv.design" />
           <AtsReview
-            v-show="review"
+            v-show="tab === 2"
             v-model="cv"
             :complete="complete"
             :lines="lines"
+            @edit="editSection"
           />
         </div>
       </section>
-      <ResumePreview :lines="lines" :wide="wide" @toggle="wide = !wide" />
+      <ResumePreview
+        :design="cv.design"
+        :lines="lines"
+        :wide="wide"
+        @toggle="wide = !wide"
+      />
     </main>
     <button id="mobile" @click="wide = !wide">
       <Icon :name="wide ? 'pen' : 'eye'" />{{
@@ -161,10 +186,7 @@ function printCV() {
             Para obtener un PDF, elige «Guardar como PDF» en el diálogo de
             impresión y desactiva los encabezados y pies de página.
           </p>
-          <button
-            class="primary"
-            @click="downloadWord"
-          >
+          <button class="primary" @click="downloadWord">
             Descargar Word (.docx)
           </button>
           <button @click="printCV">Imprimir o guardar como PDF</button>
@@ -182,12 +204,7 @@ function printCV() {
           <label
             >Nombre del archivo<input v-model="title" maxlength="80"
           /></label>
-          <button
-            class="primary"
-            @click="rename"
-          >
-            Guardar
-          </button>
+          <button class="primary" @click="rename">Guardar</button>
         </template>
         <template v-else>
           <p>

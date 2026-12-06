@@ -1,3 +1,4 @@
+import { initialDesign, type Design } from './design'
 export interface Job {
   role: string
   company: string
@@ -10,6 +11,7 @@ export interface Study {
   dates: string
 }
 export interface Resume {
+  design: Design
   title: string
   demo?: boolean
   name: string
@@ -28,6 +30,7 @@ export interface Resume {
   terms: string
 }
 export const blank = (): Resume => ({
+  design: initialDesign(),
   title: 'Mi currículum',
   name: '',
   role: '',
@@ -49,10 +52,10 @@ export const demo = (): Resume => ({
   demo: true,
   name: 'Valentina Soto',
   role: 'Desarrolladora Frontend',
-  email: 'valentina.soto@example.com',
+  email: 'v.soto@example.com',
   phone: '+56 9 0000 0000',
   city: 'Santiago, Chile',
-  link: 'linkedin.com/in/valentina-soto-ejemplo',
+  link: 'linkedin.com/in/vsoto-demo',
   summary:
     'Desarrolladora frontend con 5 años de experiencia en aplicaciones web para comercio electrónico y servicios financieros. Especializada en React, TypeScript y accesibilidad web. Me enfoco en crear interfaces rápidas y fáciles de usar.',
   work: [
