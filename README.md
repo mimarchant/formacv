@@ -1,6 +1,6 @@
 # FormaCV
 
-Editor de currículums en español con Vue 3, Composition API, TypeScript y Vite. El formulario, las recomendaciones y la exportación se ejecutan en el navegador. No requiere cuenta, servidor de datos ni claves de API.
+Editor de currículums en español con Vue 3, Composition API, TypeScript y Vite. La edición, la comparación literal y la exportación se ejecutan en el navegador. El informe opcional de compatibilidad usa Cloudflare Workers AI.
 
 ## Desarrollo
 
@@ -32,6 +32,18 @@ Desde **Adaptar a una oferta**, elige el CV de origen, nombra la copia y pega la
 En **Mis CV** puedes duplicar, abrir, eliminar copias y registrar el estado de cada postulación. El navegador guarda las versiones en localStorage y migra el borrador anterior al CV base. Cada dirección y navegador tiene su propio almacenamiento. Evita editar en varias pestañas a la vez.
 
 Usa **Respaldar** para guardar un JSON por versión antes de borrar datos del navegador o cambiar de equipo. Incluye datos personales, diseño y oferta. Guárdalo en privado. **Importar respaldo de FormaCV** crea una copia en estado Preparando.
+
+## Compatibilidad con IA
+
+En **Revisión ATS**, pega una oferta, abre **Revisar datos para el análisis** y revisa los dos textos editables. Solo se envían al pulsar **Enviar y analizar con IA**. Se omiten los campos de identidad, contacto, empleadores e instituciones. La limpieza automática puede dejar datos personales en el texto libre. El informe vive en memoria y no se incluye en el CV exportado.
+
+El modelo extrae hasta ocho requisitos prioritarios. La función verifica que cada requisito y cita aparezcan en la oferta y el CV respectivos. El navegador pondera los excluyentes con 3, los obligatorios con 2 y los demás con 1. Una coincidencia parcial aporta la mitad y la ausencia de evidencia no aporta puntos. El resultado depende de los requisitos identificados y puede contener errores de interpretación.
+
+### Desarrollo y despliegue
+
+El proyecto Pages usa `wrangler.jsonc` con salida `dist` y binding `AI`. Para probar la función usa `npm run build` y `npx wrangler pages dev dist --ai AI` con una sesión de Cloudflare. La inferencia usa la cuenta de Cloudflare y consume cuota incluso en desarrollo. Vite por sí solo sirve las funciones locales del editor, sin inferencia.
+
+La ruta `POST /api/compatibilidad` limita la entrada a 10.000 caracteres de CV y 6.000 de oferta. Restringe el origen y aplica una pausa de 15 segundos por IP dentro de cada instancia. Esto no es un límite global. Antes de abrir el servicio a gran escala configura límites de tráfico y revisa el consumo de Workers AI. La aplicación no registra textos de solicitudes ni persiste respuestas en el servidor.
 
 ## Código
 

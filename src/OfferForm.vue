@@ -12,7 +12,7 @@ const source = computed(() =>
 function example() {
   title.value = 'Frontend · Ejemplo'
   job.value =
-    'Buscamos experiencia con React, TypeScript, Jest, Git, SQL y accesibilidad web.'
+    'Se requiere experiencia con React y TypeScript. Se valoran Jest, Git, SQL y accesibilidad web.'
 }
 function submit() {
   if (!title.value.trim() || !job.value.trim()) return
