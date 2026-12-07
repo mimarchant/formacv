@@ -1,3 +1,4 @@
+import { isRewrite, verifyRewrite, type RewriteInput } from './rewrite'
 import { verifyAudit, type AuditItem } from './audit'
 import { verify, type Finding, type Payload } from './compatibility'
 const prefix = 'formacv.analysis.v1.'
@@ -9,11 +10,13 @@ const serialize = (b: Uint8Array) =>
 async function digest(s: string) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(s)))
 }
-export async function cacheKey(input: Payload) {
+export async function cacheKey(input: Payload | RewriteInput) {
   const data = JSON.stringify(
-    input.mode === 'audit'
-      ? ['audit-v1', input.cv, '']
-      : [input.cv, input.offer],
+    isRewrite(input.mode)
+      ? ['rewrite-v1', input.mode, input.cv]
+      : input.mode === 'audit'
+        ? ['audit-v1', input.cv, '']
+        : [input.cv, input.offer],
   )
   const name = prefix + serialize(await digest('id:' + data))
   const key = await crypto.subtle.importKey(
@@ -42,7 +45,18 @@ export function pruneCache(clear = false) {
     }
   } catch {}
 }
-export async function readCache({ name, key }: Key, input: Payload) {
+export function readCache(
+  key: Key,
+  input: Payload,
+): Promise<Finding[] | AuditItem[] | undefined>
+export function readCache(
+  key: Key,
+  input: RewriteInput,
+): Promise<string[] | undefined>
+export async function readCache(
+  { name, key }: Key,
+  input: Payload | RewriteInput,
+) {
   try {
     const raw = localStorage.getItem(name)
     if (!raw) return
@@ -61,10 +75,11 @@ export async function readCache({ name, key }: Key, input: Payload) {
       binary(data.value),
     )
     const report = JSON.parse(new TextDecoder().decode(decoded))
+    if (isRewrite(input.mode)) return verifyRewrite(report, input.cv)
     const items =
       input.mode === 'audit'
         ? verifyAudit(report, input.cv)
-        : verify(report, input)
+        : verify(report, input as Payload)
     if (items.length) return items
   } catch {
     return
@@ -72,7 +87,7 @@ export async function readCache({ name, key }: Key, input: Payload) {
 }
 export async function writeCache(
   { name, key }: Key,
-  items: Finding[] | AuditItem[],
+  items: Finding[] | AuditItem[] | string[],
 ) {
   try {
     if (!items.length) return false

@@ -109,6 +109,7 @@ const dialog = ref<HTMLDialogElement>()
 const title = ref('')
 const modes = {
   versions: 'Mis CV',
+  importCV: 'Importar CV al editor',
   upload: 'Comparar con una oferta',
   audit: 'Evaluar mi CV',
   adapt: 'Adaptar a una oferta',
@@ -259,9 +260,12 @@ function printCV() {
                   ><small>Compara tu CV con el cargo, con o sin IA</small></span
                 ><Icon name="plus" />
               </button>
-              <button class="uploadLaunch" @click="show('upload')">
-                <Icon name="upload" /><span>Comparar con una oferta</span
+              <button class="uploadLaunch" @click="show('importCV')">
+                <Icon name="upload" /><span>Importar CV al editor</span
                 ><small>PDF · DOCX</small>
+              </button>
+              <button class="link compareShortcut" @click="show('upload')">
+                <Icon name="scan" />Comparar un archivo con una oferta
               </button>
             </div>
             <ResumeEditor
@@ -306,9 +310,11 @@ function printCV() {
         large:
           mode === 'versions' ||
           mode === 'adapt' ||
+          mode === 'importCV' ||
           mode === 'upload' ||
           mode === 'audit',
-        fileDialog: mode === 'upload' || mode === 'audit',
+        fileDialog:
+          mode === 'importCV' || mode === 'upload' || mode === 'audit',
       }"
       ref="dialog"
       aria-labelledby="modal-title"
@@ -328,7 +334,11 @@ function printCV() {
           @adapt="show('adapt')"
         />
         <FileReview
-          v-else-if="mode === 'upload' || mode === 'audit'"
+          v-else-if="
+            mode === 'importCV' || mode === 'upload' || mode === 'audit'
+          "
+          :importing="mode === 'importCV'"
+          @create="create"
           :key="mode"
           :audit="mode === 'audit'"
           :offer="mode === 'audit' ? '' : cv.job"

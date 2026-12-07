@@ -17,9 +17,14 @@ import {
   type Payload,
 } from './compatibility'
 const props = defineProps<
-  { cv: Resume; upload?: never } | { upload: Payload; cv?: never }
+  | { cv: Resume; upload?: never; allowImport?: never }
+  | { upload: Payload; cv?: never; allowImport?: boolean }
 >()
-const emit = defineEmits<{ dismiss: []; results: [] }>()
+const emit = defineEmits<{
+  dismiss: []
+  results: []
+  importText: [text: string]
+}>()
 const source = computed(() => props.upload ?? prepare(props.cv!))
 const draft = ref({ ...source.value })
 const audit = computed(() => source.value.mode === 'audit')
@@ -248,9 +253,10 @@ async function analyze() {
         datos personales en el texto libre y quítalos antes de enviar.
       </p>
       <p class="help">
-        Puedes hacer 3 análisis nuevos por navegador al día, con un máximo de 9
-        por red. La cuota se renueva a las 00:00 UTC. Guardamos el informe en
-        este navegador durante 24 horas para reutilizarlo si el texto coincide.
+        La evaluación, la comparación y la reescritura comparten 3 usos por
+        navegador al día, con un máximo de 9 por red. La cuota se renueva a las
+        00:00 UTC. Guardamos el informe en este navegador durante 24 horas para
+        reutilizarlo si el texto coincide.
       </p>
       <label v-if="!audit"
         >Oferta · {{ draft.offer.length }} / {{ offerLimit
@@ -369,6 +375,13 @@ async function analyze() {
           <p>{{ item.advice }}</p>
         </article>
       </template>
+      <button
+        class="primary"
+        v-if="allowImport"
+        @click="emit('importText', reportText)"
+      >
+        <Icon name="pen" />Crear una copia editable
+      </button>
       <button class="link" @click="reviewing = true">
         {{
           audit

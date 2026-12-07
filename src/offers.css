@@ -382,3 +382,11 @@ dialog.large.fileDialog {
     padding: 12px;
   }
 }
+
+.offerBar .uploadLaunch {
+  margin-bottom: 4px;
+}
+.compareShortcut {
+  margin: 0 0 15px;
+  font-size: 13px;
+}

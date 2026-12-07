@@ -87,3 +87,9 @@ La portada ofrece cuatro recorridos. Crear abre un documento en blanco, evaluar 
 La evaluación usa `POST /api/compatibilidad` con `mode: "audit"`, `cv`, `offer: ""` y el token de Turnstile. Comparte la cuota diaria de la comparación y utiliza una clave de caché separada. No requiere nuevos servicios ni migraciones.
 
 El modelo recibe líneas numeradas y devuelve cuatro referencias por cada una de las cinco áreas de `src/audit.ts`. Cero indica falta de evidencia. Cada referencia válida suma cinco puntos. La aplicación comprueba los índices y muestra el texto original para revisar la interpretación de la IA. El resultado es orientativo y no mide el diseño visual ni predice la decisión de un reclutador o un ATS.
+
+## Importar y mejorar
+
+Importar un CV desde la portada o el editor usa la misma lectura local de PDF y DOCX que la evaluación. También acepta texto pegado. La detección local busca encabezados en español e inglés, contactos, periodos, cargos, estudios y habilidades. Conviene revisar las columnas, los periodos y el texto sin asignar antes de crear una copia. En el informe de un archivo se puede iniciar la importación desde su texto original. Los escaneos requieren texto seleccionable u OCR previo.
+
+En Perfil profesional o Logros y responsabilidades, Mejorar con IA permite revisar un fragmento de 15 a 2.500 caracteres y solicitar hasta dos propuestas con una sola consulta. La API usa los modos `summary` y `experience`, Turnstile y la misma cuota diaria. Solo pasa ese fragmento al modelo. Valida las cifras y descarta algunas tecnologías nuevas, pero el usuario debe comprobar los hechos. Las alternativas se guardan en la caché local cifrada por 24 horas. Deshacer está disponible en la edición actual mientras el texto aplicado siga intacto. No se necesitan migraciones.

@@ -2,9 +2,10 @@
 import { ref, nextTick } from 'vue'
 import { sections, type Resume } from './defaults'
 import Icon from './Icon.vue'
+import RewriteButton from './RewriteButton.vue'
 
 const cv = defineModel<Resume>({ required: true })
-defineProps<{ complete: boolean[]; name: string }>()
+defineProps<{ complete: boolean[]; name: string; reviewing?: boolean }>()
 defineEmits<{ reset: [] }>()
 const selected = ref<number | null>(0)
 const root = ref<HTMLElement>()
@@ -46,7 +47,7 @@ function remove(items: unknown[], i: number) {
 </script>
 
 <template>
-  <div id="editor" ref="root">
+  <div :id="reviewing ? 'importEditor' : 'editor'" ref="root">
     <div class="intro">
       <h1>{{ name }}</h1>
       <button
@@ -67,7 +68,7 @@ function remove(items: unknown[], i: number) {
       <button
         class="sectionTitle"
         :aria-expanded="selected === i"
-        :aria-controls="'fields-' + key"
+        :aria-controls="(reviewing ? 'import-fields-' : 'fields-') + key"
         @click="selected = selected === i ? null : i"
       >
         <i class="ico"><Icon :name="icon" /></i>{{ title }}
@@ -77,7 +78,11 @@ function remove(items: unknown[], i: number) {
         /></i>
         <i class="chev"><Icon name="chev" /></i>
       </button>
-      <div class="sectionPanel" :id="'fields-' + key" :inert="selected !== i">
+      <div
+        class="sectionPanel"
+        :id="(reviewing ? 'import-fields-' : 'fields-') + key"
+        :inert="selected !== i"
+      >
         <div class="sectionContent">
           <div v-if="key === 'name'" class="fields">
             <label
@@ -141,6 +146,11 @@ function remove(items: unknown[], i: number) {
                   placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
                 ></textarea>
               </label>
+              <RewriteButton
+                v-if="!reviewing && 'body' in item && item.body.trim()"
+                mode="experience"
+                v-model="item.body"
+              />
             </div>
             <button
               v-if="key === 'work'"
@@ -168,6 +178,11 @@ function remove(items: unknown[], i: number) {
                 :placeholder="prompts[key]"
               ></textarea>
             </label>
+            <RewriteButton
+              v-if="!reviewing && key === 'summary' && cv.summary.trim()"
+              mode="summary"
+              v-model="cv.summary"
+            />
           </div>
         </div>
       </div>

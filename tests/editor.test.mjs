@@ -232,6 +232,8 @@ function fakeDb() {
     },
   }
 }
+const { importResume } = await load('importResume')
+const { rewriteIssue, verifyRewrite } = await load('rewrite')
 const originalFetch = globalThis.fetch
 test.after(() => {
   globalThis.fetch = originalFetch
@@ -404,6 +406,20 @@ test('el informe local requiere ambos textos, valida su integridad y caduca en 2
     if (prev) Object.defineProperty(globalThis, 'localStorage', prev)
     else delete globalThis.localStorage
   })
+  const rewrite = {
+    cv: 'Creé 4 informes mensuales.',
+    mode: 'summary',
+    offer: '',
+  }
+  const rewriteKey = await cacheKey(rewrite)
+  const options = ['Elaboré 4 informes cada mes.']
+  assert.equal(await writeCache(rewriteKey, options), true)
+  assert.deepEqual(await readCache(rewriteKey, rewrite), options)
+  assert.doesNotMatch(rows.get(rewriteKey.name), /informes/)
+  assert.notEqual(
+    rewriteKey.name,
+    (await cacheKey({ ...rewrite, mode: 'experience' })).name,
+  )
   const auditKey = await cacheKey(auditInput)
   assert.notEqual(
     auditKey.name,
@@ -568,4 +584,119 @@ test('reconoce un resultado porcentual explícito aunque la IA lo omita y descar
     [1, 0, 0, 0],
   )
   assert.deepEqual(impact('Construí sitios para 12 clientes.'), [1, 0, 1, 0])
+})
+
+test('importa el texto exportado por FormaCV en una copia independiente', () => {
+  const original = demo()
+  const plain = buildLines(original)
+    .map(([, value]) => value)
+    .join('\n')
+  const { cv, pending } = importResume(plain)
+  for (const key of [
+    'name',
+    'email',
+    'role',
+    'phone',
+    'city',
+    'link',
+    'skills',
+    'summary',
+    'langs',
+    'work',
+    'edu',
+  ])
+    assert.deepEqual(cv[key], original[key], key)
+  assert.equal(pending, '')
+  assert.equal(cv.job, '')
+  assert.ok(!cv.demo)
+})
+test('importa títulos en inglés, periodos y datos sin clasificar', () => {
+  const { cv, pending } = importResume(
+    'Ana Lagos\nWeb developer\nana@example.com\nSummary: Frontend developer\nWork experience\nDeveloper | Example | Jan 2021 - Present\n• Delivered 4 applications.\nEducation\nIngeniería en Computación\nUniversidad Central | 2020\nSkills: Vue, Git\nProjects\nMi proyecto',
+  )
+  assert.equal(cv.name, 'Ana Lagos')
+  assert.equal(cv.work[0].company, 'Example')
+  assert.equal(cv.work[0].dates, 'Jan 2021 - Present')
+  assert.equal(cv.work[0].body, 'Delivered 4 applications.')
+  assert.equal(cv.edu[0].degree, 'Ingeniería en Computación')
+  assert.equal(cv.edu[0].school, 'Universidad Central')
+  assert.equal(cv.skills, 'Vue, Git')
+  assert.match(pending, /Mi proyecto/)
+})
+test('conserva logros, cargos y periodos de varios empleos', () => {
+  const { cv } = importResume(
+    'Experiencia laboral\nAnalista - Norte - 2023 - Actualidad\nPreparé informes.\nDesarrolladora\nSur\n2020–2022\n• Automaticé pagos\nIdiomas: Inglés B2',
+  )
+  assert.equal(cv.work.length, 2)
+  assert.equal(cv.work[0].company, 'Norte')
+  assert.equal(cv.work[1].role, 'Desarrolladora')
+  assert.equal(cv.work[1].company, 'Sur')
+  assert.equal(cv.langs, 'Inglés B2')
+})
+test('la reescritura filtra cifras falsas, tecnologías nuevas, duplicados y contactos', () => {
+  const source = 'Desarrollé 3 sitios web con Vue.'
+  const good = 'Construí 3 sitios con Vue.'
+  assert.deepEqual(verifyRewrite({ items: [good, good] }, source), [good])
+  for (const bad of [
+    source,
+    good.replace('3', '4'),
+    good.replace('3', '3%'),
+    good.replace('Vue', 'React'),
+    good + ' a@example.com',
+    null,
+  ]) {
+    assert.throws(() => verifyRewrite({ items: [bad] }, source))
+  }
+  assert.ok(rewriteIssue(source, 'oferta'))
+  assert.ok(rewriteIssue('a'.repeat(2501), ''))
+  assert.ok(rewriteIssue('correo privado ejemplo@example.org', ''))
+})
+test('la reescritura envía solo el fragmento, comparte cupo y devuelve reservas fallidas', async () => {
+  const db = fakeDb()
+  const req = {
+    cv: 'Hice 3 sitios web con Vue.',
+    mode: 'experience',
+    offer: '',
+    name: 'privado',
+  }
+  const choice = 'Desarrollé 3 sitios con Vue.'
+  let calls = 0,
+    content
+  const ai = {
+    run: async (_, options) => {
+      calls++
+      content = JSON.parse(options.messages[1].content)
+      return { response: JSON.stringify({ items: [choice] }) }
+    },
+  }
+  const run = (payload, model = ai) => endpoint(payload, model, undefined, db)
+  assert.equal((await run({ ...req, token: 'fail' })).status, 403)
+  assert.equal((await run({ ...req, offer: 'privado' })).status, 400)
+  assert.equal(calls, 0)
+  assert.equal(
+    (
+      await run(req, {
+        run: async () => ({
+          response: { items: ['Implementé 7 sitios con Vue.'] },
+        }),
+      })
+    ).status,
+    502,
+  )
+  assert.equal(db.rows.size, 0)
+  const result = await run(req)
+  assert.equal(result.status, 200)
+  assert.deepEqual((await result.json()).items, [choice])
+  assert.deepEqual(content, { texto: req.cv })
+  assert.equal((await run({ ...req, mode: 'summary' })).status, 200)
+  assert.equal(
+    (
+      await run(input, {
+        run: async () => ({ response: { items: [exampleRows[1]] } }),
+      })
+    ).status,
+    200,
+  )
+  assert.equal((await run(req)).status, 429)
+  assert.equal(calls, 2)
 })
