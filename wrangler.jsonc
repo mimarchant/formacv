@@ -2,5 +2,12 @@
   "name": "formacv-app",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-01-15",
-  "ai": { "binding": "AI" }
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "QUOTAS",
+      "database_name": "formacv-cuotas",
+      "database_id": "2e97a8d6-22c9-40cc-9691-77cb386f5ab9"
+    }
+  ]
 }

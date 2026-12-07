@@ -35,15 +35,20 @@ Usa **Respaldar** para guardar un JSON por versión antes de borrar datos del na
 
 ## Compatibilidad con IA
 
-En **Revisión ATS**, pega una oferta, abre **Revisar datos para el análisis** y revisa los dos textos editables. Solo se envían al pulsar **Enviar y analizar con IA**. Se omiten los campos de identidad, contacto, empleadores e instituciones. La limpieza automática puede dejar datos personales en el texto libre. El informe vive en memoria y no se incluye en el CV exportado.
+En **Revisión ATS**, pega una oferta, abre **Revisar datos para el análisis** y revisa los dos textos editables. Solo se envían al pulsar **Enviar y analizar con IA**. Se omiten los campos de identidad, contacto, empleadores e instituciones. La limpieza automática puede dejar datos personales en el texto libre. El informe se puede volver a abrir durante 24 horas en el mismo navegador. Se excluye de la exportación y del respaldo.
 
 El modelo extrae hasta ocho requisitos prioritarios. La función verifica que cada requisito y cita aparezcan en la oferta y el CV respectivos. El navegador pondera los excluyentes con 3, los obligatorios con 2 y los demás con 1. Una coincidencia parcial aporta la mitad y la ausencia de evidencia no aporta puntos. El resultado depende de los requisitos identificados y puede contener errores de interpretación.
 
 ### Desarrollo y despliegue
 
-El proyecto Pages usa `wrangler.jsonc` con salida `dist` y binding `AI`. Para probar la función usa `npm run build` y `npx wrangler pages dev dist --ai AI` con una sesión de Cloudflare. La inferencia usa la cuenta de Cloudflare y consume cuota incluso en desarrollo. Vite por sí solo sirve las funciones locales del editor, sin inferencia.
+La aplicación en Pages usa los bindings `AI` y `QUOTAS` (D1) de `wrangler.jsonc`. Guarda `TURNSTILE_SECRET` como secreto cifrado en cada entorno. El widget en `src/TurnstileCheck.vue` usa únicamente la clave pública. Permite el dominio de Pages y comprueba la acción y el host en Siteverify. Los errores de configuración bloquean el acceso a la IA. Para desarrollo usa Wrangler Pages con D1 local y un widget de desarrollo independiente. Nunca subas claves privadas a Git. Las llamadas a Workers AI consumen cuota.
 
-La ruta `POST /api/compatibilidad` limita la entrada a 10.000 caracteres de CV y 6.000 de oferta. Restringe el origen y aplica una pausa de 15 segundos por IP dentro de cada instancia. Esto no es un límite global. Antes de abrir el servicio a gran escala configura límites de tráfico y revisa el consumo de Workers AI. La aplicación no registra textos de solicitudes ni persiste respuestas en el servidor.
+### Límite y caché
+
+- El límite es de tres informes nuevos por navegador y día UTC. Una cookie aleatoria firmada, Secure y HttpOnly, identifica el navegador durante 30 días. Sin cuentas, cambiar de navegador o borrar cookies puede cambiar la identidad. Por eso hay un máximo adicional de nueve por IPv4 o prefijo IPv6 /64. Los usuarios de una red compartida pueden alcanzar ese límite entre todos.
+- D1 crea automáticamente la tabla al recibir el primer análisis verificado. Una sentencia condicional reserva un cupo antes de llamar al modelo. Los fallos y resultados vacíos lo liberan. Se guardan el día, un identificador de reserva y dos códigos HMAC diarios. Las filas anteriores se eliminan al recibir nuevas solicitudes verificadas. Ningún texto ni IP en claro se almacena en D1.
+- El navegador busca el informe antes de enviar datos. La clave depende de los dos textos exactos revisados. La caché usa AES-GCM con una clave derivada de esos textos, expira a las 24 h y se limpia al abrir el editor o guardar otro resultado. Quien tenga acceso a ambos textos en el navegador puede reconstruir la clave. Usa **Borrar informes guardados en este navegador** para vaciarla. El borrado no restablece la cuota.
+- Para probarlo, analiza el ejemplo, vuelve a revisar los mismos textos y abre el informe guardado. Cambia la oferta y comprueba que vuelve a aparecer Turnstile. El cuarto análisis nuevo debe recibir HTTP 429 hasta las 00:00 UTC. Los informes en caché siguen disponibles.
 
 ## Código
 

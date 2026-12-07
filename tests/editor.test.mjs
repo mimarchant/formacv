@@ -186,19 +186,86 @@ test('descarta informes con citas inexistentes, requisitos inventados o categor�
     )
   }
 })
-function endpoint(data, ai, origin = 'https://cv.test') {
-  const body = JSON.stringify(data)
+const { newSession, session, reserve, network, challenge } =
+  await load('server/guard')
+const { cacheKey, readCache, writeCache, pruneCache } =
+  await load('reportCache')
+const secret = 'test-only'
+const validCookie = (await newSession(secret)).split(';')[0]
+function fakeDb() {
+  const rows = new Map()
+  return {
+    rows,
+    prepare(sql) {
+      let args = []
+      return {
+        bind(...params) {
+          args = params
+          return this
+        },
+        async run() {
+          if (sql.startsWith('DELETE FROM ai_usage WHERE id'))
+            rows.delete(args[0])
+          if (sql.startsWith('DELETE FROM ai_usage WHERE day'))
+            for (const [id, r] of rows) if (r.day < args[0]) rows.delete(id)
+        },
+        async first() {
+          const all = [...rows.values()]
+          if (sql.startsWith('SELECT count'))
+            return {
+              used: all.filter(
+                (r) => r.day === args[0] && r.visitor === args[1],
+              ).length,
+            }
+          if (!sql.startsWith('INSERT')) throw Error('SQL inesperado')
+          const [id, day, visitor, net, n, m] = args
+          if (
+            all.filter((r) => r.day === day && r.visitor === visitor).length >=
+              n ||
+            all.filter((r) => r.day === day && r.net === net).length >= m
+          )
+            return null
+          rows.set(id, { day, visitor, net })
+          return { id }
+        },
+      }
+    },
+  }
+}
+const originalFetch = globalThis.fetch
+test.after(() => {
+  globalThis.fetch = originalFetch
+})
+globalThis.fetch = async (url, opts) => {
+  assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+  const token = opts.body.get('response')
+  return Response.json({
+    success: token !== 'fail',
+    hostname: token === 'other' ? 'evil.test' : 'cv.test',
+    action: token === 'wrong' ? 'other' : 'analizar_cv',
+  })
+}
+function endpoint(
+  data,
+  ai,
+  origin = 'https://cv.test',
+  db = fakeDb(),
+  cookie = validCookie,
+) {
+  const body = JSON.stringify({ token: 'valid', ...data })
   return onRequest({
     request: new Request('https://cv.test/api/compatibilidad', {
       method: 'POST',
       headers: {
         origin,
+        cookie,
+        'CF-Connecting-IP': '192.0.2.10',
         'content-type': 'application/json',
         'content-length': String(new TextEncoder().encode(body).length),
       },
       body,
     }),
-    env: { AI: ai },
+    env: { AI: ai, QUOTAS: db, TURNSTILE_SECRET: secret },
   })
 }
 test('la función solo transmite el texto consentido y responde sin caché', async () => {
@@ -250,4 +317,97 @@ test('rechaza referencias a líneas que no existen', async () => {
     }),
   })
   assert.equal(result.status, 502)
+})
+
+test('rechaza token inválido, acción diferente, host incorrecto o cookie modificada antes de la IA', async () => {
+  let calls = 0
+  const ai = {
+    run: async () => {
+      calls++
+    },
+  }
+  for (const token of ['', 'fail', 'wrong', 'other', 'x'.repeat(2049)])
+    assert.equal((await endpoint({ ...input, token }, ai)).status, 403)
+  assert.equal(
+    (await endpoint(input, ai, undefined, fakeDb(), validCookie + 'x')).status,
+    403,
+  )
+  assert.equal(calls, 0)
+})
+test('el cuarto análisis no llama al modelo, incluso en paralelo', async () => {
+  let calls = 0
+  const db = fakeDb()
+  const ai = {
+    run: async () => {
+      calls++
+      return { response: { items: [exampleRows[1]] } }
+    },
+  }
+  const all = await Promise.all(
+    Array.from({ length: 4 }, () => endpoint(input, ai, undefined, db)),
+  )
+  assert.deepEqual(all.map((x) => x.status).sort(), [200, 200, 200, 429])
+  assert.equal(calls, 3)
+  assert.ok(
+    Number(all.find((x) => x.status === 429).headers.get('Retry-After')) > 0,
+  )
+  assert.doesNotMatch(
+    JSON.stringify([...db.rows.values()]),
+    /192.0.2|React|SQL/,
+  )
+})
+test('renueva el día UTC, limita la red y libera los análisis fallidos', async () => {
+  const db = fakeDb()
+  for (const response of ['error', { items: [] }])
+    await endpoint(input, { run: async () => ({ response }) }, undefined, db)
+  assert.equal(db.rows.size, 0)
+  for (let i = 0; i < 10; i++)
+    assert.equal(
+      (await reserve(db, secret, String(i), '192.0.2.10', 86399999)).ok,
+      i < 9,
+    )
+  assert.equal(
+    (await reserve(db, secret, '0', '192.0.2.10', 86400000)).ok,
+    true,
+  )
+  assert.equal(db.rows.size, 1)
+  assert.equal(network('2001:db8::1'), network('2001:db8:0:0:1::42'))
+})
+test('el informe local requiere ambos textos, valida su integridad y caduca en 24 h', async (t) => {
+  const rows = new Map()
+  const store = {
+    get length() {
+      return rows.size
+    },
+    key: (i) => [...rows.keys()][i],
+    getItem: (k) => rows.get(k),
+    setItem: (k, v) => rows.set(k, v),
+    removeItem: (k) => rows.delete(k),
+  }
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: store,
+    configurable: true,
+  })
+  t.after(() => {
+    if (prev) Object.defineProperty(globalThis, 'localStorage', prev)
+    else delete globalThis.localStorage
+  })
+  const key = await cacheKey(input)
+  const items = verify({ items: exampleRows }, input)
+  assert.equal(await writeCache(key, items), true)
+  assert.deepEqual(await readCache(await cacheKey(input), input), items)
+  assert.doesNotMatch(rows.get(key.name), /React|evidence/)
+  for (const field of ['cv', 'offer']) {
+    const changed = { ...input, [field]: input[field] + '!' }
+    assert.equal(await readCache(await cacheKey(changed), changed), undefined)
+  }
+  const data = JSON.parse(rows.get(key.name))
+  rows.set(key.name, JSON.stringify({ ...data, expires: data.expires + 1 }))
+  assert.equal(await readCache(key, input), undefined)
+  rows.set(key.name, JSON.stringify(data))
+  const now = t.mock.method(Date, 'now', () => data.expires)
+  assert.equal(await readCache(key, input), undefined)
+  assert.equal(rows.size, 0)
+  now.mock.restore()
 })
