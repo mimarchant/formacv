@@ -6,7 +6,7 @@ import { analyze, prioritize } from './match'
 import CompatibilityPanel from './CompatibilityPanel.vue'
 import Icon from './Icon.vue'
 const cv = defineModel<Resume>({ required: true })
-defineEmits<{ edit: [index: number]; adapt: [] }>()
+defineEmits<{ edit: [index: number]; adapt: []; upload: [] }>()
 defineProps<{ complete: boolean[]; isBase: boolean }>()
 const initiallyEmpty = !cv.value.job
 const result = computed(() => analyze(cv.value))
@@ -55,6 +55,9 @@ function changeOffer(event: Event) {
     <h1>{{ isBase ? 'Revisión ATS' : cv.title }}</h1>
     <button v-if="isBase" class="link newVersion" @click="$emit('adapt')">
       <Icon name="target" />Crear una versión para una oferta
+    </button>
+    <button class="link newVersion" @click="$emit('upload')">
+      <Icon name="upload" />Analizar otro CV en PDF o Word
     </button>
     <details class="offerDetails" :open="isBase || initiallyEmpty">
       <summary>Oferta y palabras clave</summary>

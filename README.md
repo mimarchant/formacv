@@ -33,9 +33,17 @@ En **Mis CV** puedes duplicar, abrir, eliminar copias y registrar el estado de c
 
 Usa **Respaldar** para guardar un JSON por versión antes de borrar datos del navegador o cambiar de equipo. Incluye datos personales, diseño y oferta. Guárdalo en privado. **Importar respaldo de FormaCV** crea una copia en estado Preparando.
 
+## Analizar un CV existente
+
+En **Contenido** o **Revisión ATS**, elige **Analizar un CV existente**. Selecciona o arrastra un PDF con texto seleccionable (hasta 15 páginas) o un archivo de Word .docx de hasta 5 MB. También puedes pegar el texto. El lector procesa el documento en el navegador y no modifica los borradores. Al cerrar la ventana se descarta el texto temporal.
+
+Revisa el orden de lectura, especialmente en documentos con columnas o tablas. En Word se lee el cuerpo principal. Los encabezados, pies e imágenes pueden quedar fuera. Los escaneos sin texto requieren transcripción u OCR externo. Se ocultan automáticamente algunos datos de contacto. Revisa nombres y datos privados que aún aparezcan. Puedes editar el texto antes de enviarlo y reducirlo si supera los 10.000 caracteres.
+
+Pega la oferta o revisa la que ya estaba en el CV activo. **Enviar y analizar con IA** envía los textos revisados y utiliza las mismas protecciones, cuota y caché que el editor. El archivo original permanece en tu equipo. El análisis evalúa el contenido textual, no el diseño del archivo.
+
 ## Compatibilidad con IA
 
-En **Revisión ATS**, pega una oferta, abre **Revisar datos para el análisis** y revisa los dos textos editables. Solo se envían al pulsar **Enviar y analizar con IA**. Se omiten los campos de identidad, contacto, empleadores e instituciones. La limpieza automática puede dejar datos personales en el texto libre. El informe se puede volver a abrir durante 24 horas en el mismo navegador. Se excluye de la exportación y del respaldo.
+En **Revisión ATS**, pega una oferta, abre **Revisar datos para el análisis** y revisa los dos textos editables. Solo se envían al pulsar **Enviar y analizar con IA**. Al partir del editor se omiten los campos de identidad, contacto, empleadores e instituciones. La limpieza automática puede dejar datos personales en el texto libre. El informe se puede volver a abrir durante 24 horas en el mismo navegador. Se excluye de la exportación y del respaldo.
 
 El modelo extrae hasta ocho requisitos prioritarios. La función verifica que cada requisito y cita aparezcan en la oferta y el CV respectivos. El navegador pondera los excluyentes con 3, los obligatorios con 2 y los demás con 1. Una coincidencia parcial aporta la mitad y la ausencia de evidencia no aporta puntos. El resultado depende de los requisitos identificados y puede contener errores de interpretación.
 

@@ -323,3 +323,62 @@ dialog .help,
     display: none;
   }
 }
+
+.offerBar .offerLaunch {
+  margin-bottom: 9px;
+}
+.uploadLaunch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid #ddd7f4;
+  border-radius: 12px;
+  padding: 13px 16px;
+  margin-bottom: 20px;
+  color: #5639b7;
+  background: white;
+}
+.uploadLaunch span {
+  flex: 1;
+  font-weight: 600;
+}
+.uploadLaunch small {
+  font-size: 11px;
+  color: #645e78;
+  font-weight: 600;
+}
+.uploadLaunch:hover {
+  border-color: #a392e6;
+  background: #faf9ff;
+}
+dialog.large.fileDialog {
+  width: min(620px, 95vw);
+  padding-top: 0;
+}
+.fileDialog > .row {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+  padding: 18px 0 12px;
+  margin-bottom: 4px;
+}
+.fileDialog .agent {
+  margin-bottom: 0;
+}
+@media (max-width: 500px) {
+  dialog.large.fileDialog {
+    padding: 0 14px 16px;
+  }
+  .fileDialog .agent {
+    padding: 12px;
+  }
+  .fileDialog h2 {
+    font-size: 17px;
+  }
+  .uploadLaunch {
+    padding: 12px;
+  }
+}

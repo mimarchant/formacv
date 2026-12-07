@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, defineAsyncComponent } from 'vue'
 import DesignPanel from './DesignPanel.vue'
 import MyResumes from './MyResumes.vue'
+
 import OfferForm from './OfferForm.vue'
 import {
   storageKey,
@@ -18,6 +19,7 @@ import { blank, demo } from './defaults'
 import { buildLines, checks } from './resume'
 import { docx } from './docx'
 
+const FileReview = defineAsyncComponent(() => import('./FileReview.vue'))
 const saved = ref(false)
 let recovery = false
 let legacyPending = false
@@ -63,6 +65,7 @@ const dialog = ref<HTMLDialogElement>()
 const title = ref('')
 const modes = {
   versions: 'Mis CV',
+  upload: 'Analizar un CV existente',
   adapt: 'Adaptar a una oferta',
   options: 'Mi documento',
   rename: 'Nombre del documento',
@@ -198,6 +201,10 @@ function printCV() {
                 ><small>Compara tu CV con el cargo, con o sin IA</small></span
               ><Icon name="plus" />
             </button>
+            <button class="uploadLaunch" @click="show('upload')">
+              <Icon name="upload" /><span>Analizar un CV existente</span
+              ><small>PDF · DOCX</small>
+            </button>
           </div>
           <ResumeEditor
             ref="editor"
@@ -216,6 +223,7 @@ function printCV() {
             :key="'review' + book.active"
             :is-base="book.active === baseId"
             @adapt="show('adapt')"
+            @upload="show('upload')"
             @edit="editSection"
           />
         </div>
@@ -234,7 +242,10 @@ function printCV() {
     </button>
     <dialog
       @close="mode = 'options'"
-      :class="{ large: mode === 'versions' || mode === 'adapt' }"
+      :class="{
+        large: mode === 'versions' || mode === 'adapt' || mode === 'upload',
+        fileDialog: mode === 'upload',
+      }"
       ref="dialog"
       aria-labelledby="modal-title"
     >
@@ -252,6 +263,7 @@ function printCV() {
           @create="create"
           @adapt="show('adapt')"
         />
+        <FileReview v-else-if="mode === 'upload'" :offer="cv.job" />
         <OfferForm
           v-else-if="mode === 'adapt'"
           :book="book"

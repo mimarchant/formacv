@@ -18,7 +18,7 @@ export type Payload = { cv: string; offer: string }
 export const cvLimit = 10000,
   offerLimit = 6000
 
-function redact(text: string) {
+export function redact(text: string) {
   return text
     .replace(/[\w.%+-]+@[\w.-]+\.\w+/g, '[correo]')
     .replace(/(?:https?:\/\/|www\.)\S+/gi, '[enlace]')
