@@ -1,3 +1,4 @@
+import { verifyAudit, type AuditItem } from './audit'
 import { verify, type Finding, type Payload } from './compatibility'
 const prefix = 'formacv.analysis.v1.'
 const ttl = 86400000
@@ -9,7 +10,11 @@ async function digest(s: string) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(s)))
 }
 export async function cacheKey(input: Payload) {
-  const data = JSON.stringify([input.cv, input.offer])
+  const data = JSON.stringify(
+    input.mode === 'audit'
+      ? ['audit-v1', input.cv, '']
+      : [input.cv, input.offer],
+  )
   const name = prefix + serialize(await digest('id:' + data))
   const key = await crypto.subtle.importKey(
     'raw',
@@ -55,13 +60,20 @@ export async function readCache({ name, key }: Key, input: Payload) {
       key,
       binary(data.value),
     )
-    const items = verify(JSON.parse(new TextDecoder().decode(decoded)), input)
+    const report = JSON.parse(new TextDecoder().decode(decoded))
+    const items =
+      input.mode === 'audit'
+        ? verifyAudit(report, input.cv)
+        : verify(report, input)
     if (items.length) return items
   } catch {
     return
   }
 }
-export async function writeCache({ name, key }: Key, items: Finding[]) {
+export async function writeCache(
+  { name, key }: Key,
+  items: Finding[] | AuditItem[],
+) {
   try {
     if (!items.length) return false
     const iv = crypto.getRandomValues(new Uint8Array(12))

@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick, defineAsyncComponent } from 'vue'
+import {
+  computed,
+  ref,
+  watchEffect,
+  watch,
+  nextTick,
+  defineAsyncComponent,
+} from 'vue'
+import Landing from './Landing.vue'
 import DesignPanel from './DesignPanel.vue'
 import MyResumes from './MyResumes.vue'
 
 import OfferForm from './OfferForm.vue'
 import {
+  version,
   storageKey,
   restore,
   baseId,
@@ -44,7 +53,42 @@ const cv = computed({
     current.value.cv = value
   },
 })
+const home = ref(location.hash !== '#editor')
+const untouched = computed(
+  () =>
+    book.value.active === baseId &&
+    JSON.stringify(cv.value) === JSON.stringify(demo()),
+)
+watchEffect(() => {
+  document.title = home.value
+    ? 'FormaCV · Crea y evalúa tu currículum con IA'
+    : cv.value.title + ' · FormaCV'
+})
+window.addEventListener('hashchange', () => {
+  const next = location.hash !== '#editor'
+  if (next !== home.value) {
+    dialog.value?.close()
+    home.value = next
+    window.scrollTo(0, 0)
+  }
+})
+function openEditor() {
+  if (home.value) {
+    home.value = false
+    location.hash = 'editor'
+    window.scrollTo(0, 0)
+  }
+}
+function startBlank() {
+  if (untouched.value) cv.value = blank()
+  else if (lines.value.length || cv.value.job || cv.value.terms) {
+    create(version({ ...blank(), title: 'Nuevo currículum' }))
+    return
+  }
+  select(book.value.active)
+}
 function select(id: string, review = false) {
+  openEditor()
   book.value.active = id
   wide.value = false
   dialog.value?.close()
@@ -65,7 +109,8 @@ const dialog = ref<HTMLDialogElement>()
 const title = ref('')
 const modes = {
   versions: 'Mis CV',
-  upload: 'Analizar un CV existente',
+  upload: 'Comparar con una oferta',
+  audit: 'Evaluar mi CV',
   adapt: 'Adaptar a una oferta',
   options: 'Mi documento',
   rename: 'Nombre del documento',
@@ -78,7 +123,6 @@ const mode = ref<keyof typeof modes>('options')
 watch(
   book,
   (data) => {
-    document.title = cv.value.title + ' · FormaCV'
     try {
       if (recovery) return
       localStorage.setItem(storageKey, JSON.stringify(data))
@@ -138,113 +182,133 @@ function printCV() {
 </script>
 <template>
   <div class="workspace" :class="{ wide }">
-    <header>
-      <div class="brand">
-        <img src="/favicon.svg" width="34" height="34" alt="" /><span
-          >Forma<strong>CV</strong></span
+    <Landing
+      v-if="home"
+      :resume="!untouched"
+      @start="startBlank"
+      @show="show"
+      @editor="openEditor"
+    />
+    <template v-else
+      ><header>
+        <a
+          class="brand"
+          href="#inicio"
+          aria-label="Volver al inicio"
+          style="color: inherit; text-decoration: none"
         >
-      </div>
-      <button id="rename" @click="show('rename')">
-        <span>{{ cv.title }}</span><Icon name="pen" />
-      </button>
-      <div class="space"></div>
-      <button
-        class="libraryButton"
-        @click="show('versions')"
-        aria-label="Mis CV"
-      >
-        <Icon name="folder" /><span>Mis CV</span><b>{{ book.items.length }}</b>
-      </button>
-      <span id="saved" role="status"
-        ><Icon :name="saved ? 'save' : 'warn'" />{{
-          saved ? 'Guardado localmente' : 'Sin guardado local'
-        }}</span
-      >
-      <button
-        class="more"
-        aria-label="Opciones del documento"
-        @click="show('options')"
-      >
-        <Icon name="more" />
-      </button>
-      <button
-        id="download"
-        class="primary"
-        :disabled="!lines.length"
-        @click="show('download')"
-      >
-        <Icon name="download" />Descargar CV
-      </button>
-    </header>
-    <main>
-      <section id="side">
-        <nav aria-label="Editor">
-          <button
-            v-for="(label, index) in tabs"
-            :key="label"
-            :aria-pressed="tab === index"
-            @click="changeTab(index)"
+          <img src="/favicon.svg" width="34" height="34" alt="" /><span
+            >Forma<strong>CV</strong></span
           >
-            <Icon :name="['file', 'design', 'scan'][index]" />{{ label }}
-          </button>
-        </nav>
-        <div id="scroll" ref="scroll">
-          <div class="storageWarning" v-if="!saved" role="alert">
-            No se guardan los cambios. Descarga un respaldo desde Mis CV antes
-            de salir.
-          </div>
-          <div v-if="tab === 0" class="offerBar">
-            <button class="offerLaunch" @click="show('adapt')">
-              <i><Icon name="target" /></i
-              ><span
-                ><strong>Adaptar a una oferta</strong
-                ><small>Compara tu CV con el cargo, con o sin IA</small></span
-              ><Icon name="plus" />
+        </a>
+        <button id="rename" @click="show('rename')">
+          <span>{{ cv.title }}</span><Icon name="pen" />
+        </button>
+        <div class="space"></div>
+        <button
+          class="libraryButton"
+          @click="show('versions')"
+          aria-label="Mis CV"
+        >
+          <Icon name="folder" /><span>Mis CV</span
+          ><b>{{ book.items.length }}</b>
+        </button>
+        <span id="saved" role="status"
+          ><Icon :name="saved ? 'save' : 'warn'" />{{
+            saved ? 'Guardado localmente' : 'Sin guardado local'
+          }}</span
+        >
+        <button
+          class="more"
+          aria-label="Opciones del documento"
+          @click="show('options')"
+        >
+          <Icon name="more" />
+        </button>
+        <button
+          id="download"
+          class="primary"
+          :disabled="!lines.length"
+          @click="show('download')"
+        >
+          <Icon name="download" />Descargar CV
+        </button>
+      </header>
+      <main>
+        <section id="side">
+          <nav aria-label="Editor">
+            <button
+              v-for="(label, index) in tabs"
+              :key="label"
+              :aria-pressed="tab === index"
+              @click="changeTab(index)"
+            >
+              <Icon :name="['file', 'design', 'scan'][index]" />{{ label }}
             </button>
-            <button class="uploadLaunch" @click="show('upload')">
-              <Icon name="upload" /><span>Analizar un CV existente</span
-              ><small>PDF · DOCX</small>
-            </button>
+          </nav>
+          <div id="scroll" ref="scroll">
+            <div class="storageWarning" v-if="!saved" role="alert">
+              No se guardan los cambios. Descarga un respaldo desde Mis CV antes
+              de salir.
+            </div>
+            <div v-if="tab === 0" class="offerBar">
+              <button class="offerLaunch" @click="show('adapt')">
+                <i><Icon name="target" /></i
+                ><span
+                  ><strong>Adaptar a una oferta</strong
+                  ><small>Compara tu CV con el cargo, con o sin IA</small></span
+                ><Icon name="plus" />
+              </button>
+              <button class="uploadLaunch" @click="show('upload')">
+                <Icon name="upload" /><span>Comparar con una oferta</span
+                ><small>PDF · DOCX</small>
+              </button>
+            </div>
+            <ResumeEditor
+              ref="editor"
+              :key="book.active"
+              :name="book.active === baseId ? 'Tu currículum' : cv.title"
+              v-show="tab === 0"
+              v-model="cv"
+              :complete="complete"
+              @reset="show('reset')"
+            />
+            <DesignPanel v-show="tab === 1" v-model="cv.design" />
+            <AtsReview
+              v-show="tab === 2"
+              v-model="cv"
+              :complete="complete"
+              :key="'review' + book.active"
+              :is-base="book.active === baseId"
+              @adapt="show('adapt')"
+              @audit="show('audit')"
+              @upload="show('upload')"
+              @edit="editSection"
+            />
           </div>
-          <ResumeEditor
-            ref="editor"
-            :key="book.active"
-            :name="book.active === baseId ? 'Tu currículum' : cv.title"
-            v-show="tab === 0"
-            v-model="cv"
-            :complete="complete"
-            @reset="show('reset')"
-          />
-          <DesignPanel v-show="tab === 1" v-model="cv.design" />
-          <AtsReview
-            v-show="tab === 2"
-            v-model="cv"
-            :complete="complete"
-            :key="'review' + book.active"
-            :is-base="book.active === baseId"
-            @adapt="show('adapt')"
-            @upload="show('upload')"
-            @edit="editSection"
-          />
-        </div>
-      </section>
-      <ResumePreview
-        :design="cv.design"
-        :lines="lines"
-        :wide="wide"
-        @toggle="wide = !wide"
-      />
-    </main>
-    <button id="mobile" @click="wide = !wide">
-      <Icon :name="wide ? 'pen' : 'eye'" />{{
-        wide ? 'Volver al editor' : 'Vista previa'
-      }}
-    </button>
+        </section>
+        <ResumePreview
+          :design="cv.design"
+          :lines="lines"
+          :wide="wide"
+          @toggle="wide = !wide"
+        />
+      </main>
+      <button id="mobile" @click="wide = !wide">
+        <Icon :name="wide ? 'pen' : 'eye'" />{{
+          wide ? 'Volver al editor' : 'Vista previa'
+        }}
+      </button>
+    </template>
     <dialog
       @close="mode = 'options'"
       :class="{
-        large: mode === 'versions' || mode === 'adapt' || mode === 'upload',
-        fileDialog: mode === 'upload',
+        large:
+          mode === 'versions' ||
+          mode === 'adapt' ||
+          mode === 'upload' ||
+          mode === 'audit',
+        fileDialog: mode === 'upload' || mode === 'audit',
       }"
       ref="dialog"
       aria-labelledby="modal-title"
@@ -263,7 +327,13 @@ function printCV() {
           @create="create"
           @adapt="show('adapt')"
         />
-        <FileReview v-else-if="mode === 'upload'" :offer="cv.job" />
+        <FileReview
+          v-else-if="mode === 'upload' || mode === 'audit'"
+          :key="mode"
+          :audit="mode === 'audit'"
+          :offer="mode === 'audit' ? '' : cv.job"
+          :current="cv"
+        />
         <OfferForm
           v-else-if="mode === 'adapt'"
           :book="book"

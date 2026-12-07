@@ -1,3 +1,4 @@
+import { auditInstructions, numberedLines, verifyAudit } from '../../src/audit'
 import {
   challenge,
   session,
@@ -78,7 +79,7 @@ export async function onRequest({ request, env }: Context) {
     const data = (await request.json()) as Payload & { token: unknown }
     const { cv, offer } = data
     token = data.token
-    input = { cv, offer }
+    input = { cv, offer, mode: data.mode }
     if (issue(input)) return respond(400)
   } catch {
     return respond(400)
@@ -101,20 +102,17 @@ export async function onRequest({ request, env }: Context) {
       )
       return res
     }
-    const lines = input.cv
-      .split(/\n/)
-      .flatMap((line) => line.match(/.{1,400}(?:\s|$)|.{1,400}/gu) ?? [])
-      .map((line) => line.trim())
-      .filter(Boolean)
+    const audit = input.mode === 'audit'
+    const lines = numberedLines(input.cv)
     const message = {
-      oferta: input.offer,
+      ...(audit ? {} : { oferta: input.offer }),
       cv: lines.map((texto, i) => ({ line: i + 1, texto })),
     }
     const result = await env.AI.run(
       '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       {
         messages: [
-          { role: 'system', content: instructions },
+          { role: 'system', content: audit ? auditInstructions : instructions },
           { role: 'user', content: JSON.stringify(message) },
         ],
         temperature: 0,
@@ -122,7 +120,15 @@ export async function onRequest({ request, env }: Context) {
       },
     )
     try {
-      const items = verify(readAnswer(result.response, lines), input)
+      const raw = result.response
+      const items = audit
+        ? verifyAudit(
+            typeof raw === 'string'
+              ? raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)
+              : raw,
+            input.cv,
+          )
+        : verify(readAnswer(raw, lines), input)
       if (!items.length) return respond(200, { items })
       completed = true
       return respond(200, {

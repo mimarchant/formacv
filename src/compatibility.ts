@@ -14,7 +14,7 @@ export type Finding = {
   evidence: string
   advice: string
 }
-export type Payload = { cv: string; offer: string }
+export type Payload = { cv: string; offer: string; mode?: 'audit' }
 export const cvLimit = 10000,
   offerLimit = 6000
 
@@ -48,7 +48,10 @@ export function prepare(cv: Resume): Payload {
 export function issue(p: Payload) {
   if (typeof p?.cv !== 'string' || typeof p?.offer !== 'string')
     return 'Formato no válido.'
-  if (p.offer.trim().length < 20)
+  if (p.mode !== undefined && p.mode !== 'audit') return 'Modo no válido.'
+  if (p.mode === 'audit' && p.offer !== '')
+    return 'La evaluación general solo necesita el CV.'
+  if (p.mode !== 'audit' && p.offer.trim().length < 20)
     return 'Agrega una oferta de al menos 20 caracteres.'
   if (p.cv.trim().length < 30)
     return 'Agrega al menos 30 caracteres de experiencia, perfil o habilidades.'

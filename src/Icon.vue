@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const paths: Record<string, string> = {
+  arrow: 'M4 12h16m-7-7 7 7-7 7',
+  spark: 'M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3ZM19 2v6m-3-3h6',
   design: 'M3 4h18v6H3zM7 4v6m9-6v6M12 10v4m-2 0h4v6a2 2 0 0 1-4 0z',
   tick: 'M5 12l4 4L19 6',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',

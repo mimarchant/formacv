@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { readResume } from './readResume'
-import { redact, type Payload } from './compatibility'
+import { demo } from './defaults'
+import { buildLines } from './resume'
+import type { Resume } from './defaults'
+import { prepare, redact, type Payload } from './compatibility'
 import CompatibilityPanel from './CompatibilityPanel.vue'
 import Icon from './Icon.vue'
-const props = defineProps<{ offer: string }>()
+const props = defineProps<{
+  offer: string
+  audit?: boolean
+  current?: Resume
+}>()
 const source = ref<Payload>()
 const name = ref('')
 const error = ref('')
@@ -14,6 +21,23 @@ const drag = ref(false)
 const chooser = ref<HTMLInputElement>()
 const top = ref<HTMLElement>()
 let task: AbortController | undefined
+function useDraft(cv: Resume) {
+  const text = props.audit
+    ? buildLines({
+        ...cv,
+        name: '',
+        email: '',
+        city: '',
+        phone: '',
+        link: '',
+        work: cv.work.map((item) => ({ ...item, company: '' })),
+        edu: cv.edu.map((item) => ({ ...item, school: '' })),
+      })
+        .map(([, value]) => value)
+        .join('\n')
+    : prepare(cv).cv
+  review(text, cv.title)
+}
 function scrollTop() {
   top.value?.closest('dialog')?.scrollTo(0, 0)
 }
@@ -29,7 +53,9 @@ function reset() {
 }
 function review(text: string, filename: string) {
   name.value = filename
-  source.value = { cv: redact(text), offer: redact(props.offer) }
+  source.value = props.audit
+    ? { cv: redact(text), offer: '', mode: 'audit' }
+    : { cv: redact(text), offer: redact(props.offer) }
   scrollTop()
 }
 async function open(files: FileList | null) {
@@ -79,10 +105,28 @@ onBeforeUnmount(() => {
 <template>
   <div ref="top" class="uploadReview">
     <template v-if="!source">
-      <p>
+      <p v-if="audit">
+        Descubre qué mejorar en la redacción, los logros, el perfil, la
+        organización y la lectura ATS del texto. No necesitas una oferta
+        laboral.
+      </p>
+      <p v-else>
         Compara un currículum que ya tienes con una oferta laboral. Tu CV del
         editor quedará intacto.
       </p>
+      <button
+        v-if="current && !loading"
+        class="useDraft"
+        @click="useDraft(current)"
+      >
+        <Icon name="file" /><span
+          >{{
+            JSON.stringify(current) === JSON.stringify(demo())
+              ? 'Usar el CV de ejemplo'
+              : 'Usar mi CV del editor'
+          }}<small>{{ current.title }}</small></span
+        ><Icon name="arrow" />
+      </button>
       <input
         ref="chooser"
         type="file"
@@ -138,6 +182,27 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+.useDraft {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border: 1px solid var(--border);
+  padding: 14px;
+  margin: 14px 0;
+  color: #4c36af;
+}
+.useDraft span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.useDraft small {
+  display: block;
+  color: #66647a;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+}
 .drop {
   display: flex;
   flex-direction: column;

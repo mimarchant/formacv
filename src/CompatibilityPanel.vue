@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import AuditResults from './AuditResults.vue'
+import { verifyAudit, type AuditItem } from './audit'
 import type { Resume } from './defaults'
 import TurnstileCheck from './TurnstileCheck.vue'
 import { cacheKey, pruneCache, readCache, writeCache } from './reportCache'
@@ -20,8 +22,16 @@ const props = defineProps<
 const emit = defineEmits<{ dismiss: []; results: [] }>()
 const source = computed(() => props.upload ?? prepare(props.cv!))
 const draft = ref({ ...source.value })
-const report = ref<Finding[]>()
-const summary = computed(() => assess(report.value ?? []))
+const audit = computed(() => source.value.mode === 'audit')
+const report = ref<Finding[] | AuditItem[]>()
+const reportText = ref('')
+const findings = computed(() =>
+  audit.value ? [] : ((report.value ?? []) as Finding[]),
+)
+const rows = computed(() =>
+  audit.value ? ((report.value ?? []) as AuditItem[]) : [],
+)
+const summary = computed(() => assess(findings.value))
 const reviewing = ref(!!props.upload)
 watch(report, (value) => {
   if (value) emit('results')
@@ -121,6 +131,7 @@ async function analyze() {
     const hit = await readCache(key, payload)
     if (controller !== task) return
     if (hit) {
+      reportText.value = payload.cv
       report.value = hit
       cached.value = true
       saved.value = true
@@ -157,14 +168,16 @@ async function analyze() {
           'La verificación falló. Habilita las cookies de este sitio y vuelve a verificar.'
       else if (result.status === 502)
         error.value =
-          'No pudimos comprobar las citas del análisis. Prueba con una oferta más breve.'
+          'No pudimos comprobar las citas del análisis. Revisa el texto e inténtalo de nuevo.'
       else
         error.value =
           'La IA no está disponible ahora. Puedes seguir usando la comparación local.'
       return
     }
     const data = await result.json()
-    const items = verify(data, payload)
+    const items = audit.value
+      ? verifyAudit(data, payload.cv)
+      : verify(data, payload)
     if (controller !== task) return
     if (!items.length) {
       error.value =
@@ -177,6 +190,7 @@ async function analyze() {
     resetAt.value = data.resetAt
     cached.value = false
     saved.value = stored
+    reportText.value = payload.cv
     report.value = items
     reviewing.value = false
   } catch {
@@ -196,8 +210,11 @@ async function analyze() {
 }
 </script>
 <template>
-  <section class="agent" aria-label="Compatibilidad con IA">
-    <div class="agentTop">
+  <section
+    class="agent"
+    :aria-label="audit ? 'Evaluación con IA' : 'Compatibilidad con IA'"
+  >
+    <div class="agentTop" v-if="!audit">
       <Icon name="target" />
       <h2>Compatibilidad con IA</h2>
     </div>
@@ -215,7 +232,12 @@ async function analyze() {
       </button>
     </template>
     <form v-if="reviewing" @submit.prevent="run">
-      <p v-if="upload">
+      <p v-if="audit">
+        Revisa el texto y elimina cualquier dato privado. Al confirmar, se
+        enviará solo este texto a Cloudflare Workers AI para evaluar cinco áreas
+        de tu CV.
+      </p>
+      <p v-else-if="upload">
         Revisa el orden del texto y elimina nombres, datos de contacto y
         cualquier información privada. Solo se enviarán los dos textos que ves
         aquí a Cloudflare Workers AI cuando confirmes.
@@ -228,10 +250,9 @@ async function analyze() {
       <p class="help">
         Puedes hacer 3 análisis nuevos por navegador al día, con un máximo de 9
         por red. La cuota se renueva a las 00:00 UTC. Guardamos el informe en
-        este navegador durante 24 horas para reutilizarlo si ambos textos
-        coinciden.
+        este navegador durante 24 horas para reutilizarlo si el texto coincide.
       </p>
-      <label
+      <label v-if="!audit"
         >Oferta · {{ draft.offer.length }} / {{ offerLimit
         }}<textarea
           v-model="draft.offer"
@@ -261,7 +282,10 @@ async function analyze() {
       <p
         v-if="
           (problem &&
-            (!upload || draft.offer.trim() || draft.cv.length > cvLimit)) ||
+            (!upload ||
+              (audit && draft.cv.trim()) ||
+              draft.offer.trim() ||
+              draft.cv.length > cvLimit)) ||
           error
         "
         role="alert"
@@ -276,12 +300,16 @@ async function analyze() {
         >
           {{
             busy
-              ? 'Analizando requisitos…'
+              ? audit
+                ? 'Evaluando tu CV…'
+                : 'Analizando requisitos…'
               : checking
                 ? 'Buscando informe…'
                 : available
                   ? 'Abrir informe guardado'
-                  : 'Enviar y analizar con IA'
+                  : audit
+                    ? 'Enviar y evaluar mi CV'
+                    : 'Enviar y analizar con IA'
           }}</button><button
           class="link"
           type="button"
@@ -303,43 +331,50 @@ async function analyze() {
         No se pudo guardar este informe. Si vuelves a analizar, se usará otro
         cupo.
       </p>
-      <div class="verdict" role="status">
-        <strong>{{ summary.score }}<small>/100</small></strong>
-        <div>
-          <b>{{ summary.verdict }}</b><small
-            >{{ report.filter((i) => i.status === 'cumple').length }} de
-            {{ report.length }} requisitos respaldados por completo</small
-          >
+      <AuditResults v-if="audit" :rows="rows" :text="reportText" />
+      <template v-else>
+        <div class="verdict" role="status">
+          <strong>{{ summary.score }}<small>/100</small></strong>
+          <div>
+            <b>{{ summary.verdict }}</b><small
+              >{{ findings.filter((i) => i.status === 'cumple').length }} de
+              {{ report.length }} requisitos respaldados por completo</small
+            >
+          </div>
         </div>
-      </div>
-      <p v-if="summary.pending" class="warning">
-        Hay requisitos excluyentes sin respaldo completo, incluso si el puntaje
-        es alto.
-      </p>
-      <details class="method">
-        <summary>Cómo se calcula el puntaje</summary>
-        <p>
-          Cada requisito excluyente pesa 3, cada obligatorio 2 y los demás 1.
-          «Cumple» suma el peso completo, «Parcial» la mitad y «Sin evidencia»
-          cero. El resultado se divide por el peso total y se lleva a 100.
+        <p v-if="summary.pending" class="warning">
+          Hay requisitos excluyentes sin respaldo completo, incluso si el
+          puntaje es alto.
         </p>
-      </details>
-      <p class="help">
-        Estimación sobre el texto enviado. La IA puede omitir o interpretar mal
-        requisitos. Revisa las citas antes de editar tu CV.
-      </p>
-      <article v-for="item in report" :key="item.requirement">
-        <div class="statusLine">
-          <span :class="item.status">{{ labels[item.status] }}</span>{{
-            item.priority
-          }}
-        </div>
-        <h3>{{ item.requirement }}</h3>
-        <blockquote v-if="item.evidence">«{{ item.evidence }}»</blockquote>
-        <p>{{ item.advice }}</p>
-      </article>
+        <details class="method">
+          <summary>Cómo se calcula el puntaje</summary>
+          <p>
+            Cada requisito excluyente pesa 3, cada obligatorio 2 y los demás 1.
+            «Cumple» suma el peso completo, «Parcial» la mitad y «Sin evidencia»
+            cero. El resultado se divide por el peso total y se lleva a 100.
+          </p>
+        </details>
+        <p class="help">
+          Estimación sobre el texto enviado. La IA puede omitir o interpretar
+          mal requisitos. Revisa las citas antes de editar tu CV.
+        </p>
+        <article v-for="item in findings" :key="item.requirement">
+          <div class="statusLine">
+            <span :class="item.status">{{ labels[item.status] }}</span>{{
+              item.priority
+            }}
+          </div>
+          <h3>{{ item.requirement }}</h3>
+          <blockquote v-if="item.evidence">«{{ item.evidence }}»</blockquote>
+          <p>{{ item.advice }}</p>
+        </article>
+      </template>
       <button class="link" @click="reviewing = true">
-        Revisar textos y volver a analizar
+        {{
+          audit
+            ? 'Revisar texto y volver a evaluar'
+            : 'Revisar textos y volver a analizar'
+        }}
       </button>
       <button
         type="button"
