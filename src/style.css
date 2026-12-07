@@ -11,6 +11,16 @@
   --green: #137955;
   --hover: #f5f5fa;
 }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(#inicio) {
+    scroll-behavior: smooth;
+  }
+}
+#herramientas,
+#como-funciona,
+#preguntas {
+  scroll-margin-top: 32px;
+}
 body,
 h1,
 h2,
