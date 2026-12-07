@@ -1,3 +1,10 @@
+import {
+  isRewrite,
+  rewriteIssue,
+  rewritePrompt,
+  verifyRewrite,
+  type RewriteInput,
+} from '../../src/rewrite'
 import { auditInstructions, numberedLines, verifyAudit } from '../../src/audit'
 import {
   challenge,
@@ -73,14 +80,21 @@ export async function onRequest({ request, env }: Context) {
     return respond(415)
   const length = Number(request.headers.get('content-length'))
   if (!length || length > 65000) return respond(413)
-  let input: Payload
+  let input: Payload | RewriteInput
   let token: unknown
   try {
-    const data = (await request.json()) as Payload & { token: unknown }
+    const data = (await request.json()) as (Payload | RewriteInput) & {
+      token: unknown
+    }
     const { cv, offer } = data
     token = data.token
-    input = { cv, offer, mode: data.mode }
-    if (issue(input)) return respond(400)
+    if (isRewrite(data.mode)) {
+      if (typeof cv !== 'string' || rewriteIssue(cv, offer)) return respond(400)
+      input = { cv, offer: '', mode: data.mode }
+    } else {
+      input = { cv, offer, mode: data.mode }
+      if (issue(input)) return respond(400)
+    }
   } catch {
     return respond(400)
   }
@@ -102,33 +116,45 @@ export async function onRequest({ request, env }: Context) {
       )
       return res
     }
+    const rewriting = isRewrite(input.mode)
     const audit = input.mode === 'audit'
     const lines = numberedLines(input.cv)
-    const message = {
-      ...(audit ? {} : { oferta: input.offer }),
-      cv: lines.map((texto, i) => ({ line: i + 1, texto })),
-    }
+    const message = rewriting
+      ? { texto: input.cv }
+      : {
+          ...(audit ? {} : { oferta: input.offer }),
+          cv: lines.map((texto, i) => ({ line: i + 1, texto })),
+        }
     const result = await env.AI.run(
       '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       {
         messages: [
-          { role: 'system', content: audit ? auditInstructions : instructions },
+          {
+            role: 'system',
+            content: isRewrite(input.mode)
+              ? rewritePrompt(input.mode)
+              : audit
+                ? auditInstructions
+                : instructions,
+          },
           { role: 'user', content: JSON.stringify(message) },
         ],
-        temperature: 0,
+        temperature: rewriting ? 0.35 : 0,
         max_tokens: 2000,
       },
     )
     try {
       const raw = result.response
-      const items = audit
-        ? verifyAudit(
-            typeof raw === 'string'
-              ? raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)
-              : raw,
-            input.cv,
-          )
-        : verify(readAnswer(raw, lines), input)
+      const items = rewriting
+        ? verifyRewrite(raw, input.cv)
+        : audit
+          ? verifyAudit(
+              typeof raw === 'string'
+                ? raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)
+                : raw,
+              input.cv,
+            )
+          : verify(readAnswer(raw, lines), input as Payload)
       if (!items.length) return respond(200, { items })
       completed = true
       return respond(200, {

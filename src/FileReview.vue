@@ -7,9 +7,17 @@ import type { Resume } from './defaults'
 import { prepare, redact, type Payload } from './compatibility'
 import CompatibilityPanel from './CompatibilityPanel.vue'
 import Icon from './Icon.vue'
+import ImportReview from './ImportReview.vue'
+import type { Version } from './portfolio'
+defineEmits<{ create: [value: Version] }>()
+const original = ref('')
+const importingText = ref<string>()
+const draftUsed = ref(false)
+
 const props = defineProps<{
   offer: string
   audit?: boolean
+  importing?: boolean
   current?: Resume
 }>()
 const source = ref<Payload>()
@@ -36,6 +44,7 @@ function useDraft(cv: Resume) {
         .map(([, value]) => value)
         .join('\n')
     : prepare(cv).cv
+  draftUsed.value = true
   review(text, cv.title)
 }
 function scrollTop() {
@@ -45,6 +54,9 @@ function reset() {
   task?.abort()
   task = undefined
   loading.value = false
+  original.value = ''
+  importingText.value = undefined
+  draftUsed.value = false
   source.value = undefined
   missing.value = 0
   error.value = ''
@@ -53,9 +65,15 @@ function reset() {
 }
 function review(text: string, filename: string) {
   name.value = filename
+  original.value = text
+  if (props.importing) importingText.value = text
   source.value = props.audit
     ? { cv: redact(text), offer: '', mode: 'audit' }
     : { cv: redact(text), offer: redact(props.offer) }
+  scrollTop()
+}
+function startImport(text: string) {
+  importingText.value = original.value || text
   scrollTop()
 }
 async function open(files: FileList | null) {
@@ -105,7 +123,11 @@ onBeforeUnmount(() => {
 <template>
   <div ref="top" class="uploadReview">
     <template v-if="!source">
-      <p v-if="audit">
+      <p v-if="importing">
+        Convierte un archivo o texto en una copia editable. Revisa los datos
+        antes de guardarlos en Mis CV.
+      </p>
+      <p v-else-if="audit">
         Descubre qué mejorar en la redacción, los logros, el perfil, la
         organización y la lectura ATS del texto. No necesitas una oferta
         laboral.
@@ -115,7 +137,7 @@ onBeforeUnmount(() => {
         editor quedará intacto.
       </p>
       <button
-        v-if="current && !loading"
+        v-if="!importing && current && !loading"
         class="useDraft"
         @click="useDraft(current)"
       >
@@ -173,7 +195,16 @@ onBeforeUnmount(() => {
         Páginas sin texto detectable · {{ missing }}. Revisa si falta
         información.
       </p>
+      <ImportReview
+        v-if="importingText !== undefined"
+        :source="importingText"
+        @create="$emit('create', $event)"
+        @top="scrollTop"
+      />
       <CompatibilityPanel
+        v-else
+        :allow-import="!draftUsed"
+        @import-text="startImport"
         :upload="source"
         @dismiss="reset"
         @results="scrollTop"

@@ -5,7 +5,7 @@ defineProps<{ resume: boolean }>()
 defineEmits<{
   start: []
   editor: []
-  show: [mode: 'audit' | 'upload' | 'adapt' | 'versions']
+  show: [mode: 'importCV' | 'audit' | 'upload' | 'adapt' | 'versions']
 }>()
 const actions = [
   [
@@ -40,15 +40,15 @@ const questions = [
   ],
   [
     '¿Puedo usar un CV que ya tengo?',
-    'Sí. Para evaluar o comparar, sube un PDF con texto, un archivo DOCX o pega el contenido. Podrás corregir el texto extraído antes de enviarlo. Tu borrador del editor se conserva.',
+    'Sí. Sube un PDF con texto, un archivo DOCX o pega el contenido. Revisa los datos detectados y crea una copia editable sin gastar cupo. Puedes mejorar el perfil o los logros con IA desde el editor.',
   ],
   [
     '¿Dónde se guardan mis datos?',
-    'Tus borradores se guardan en este navegador. Puedes descargar un respaldo desde Mis CV. Los archivos se leen en tu dispositivo. Al confirmar el análisis, se envía el texto que revisaste a Cloudflare Workers AI. Elimina los datos sensibles antes de enviarlo.',
+    'Tus borradores se guardan en este navegador. Puedes descargar un respaldo desde Mis CV. Los archivos se leen en tu dispositivo. Al confirmar una solicitud de IA, se envía el texto que revisaste a Cloudflare Workers AI. Elimina los datos sensibles antes de enviarlo.',
   ],
   [
     '¿Cuántos análisis puedo hacer?',
-    'La evaluación y la comparación con IA comparten un límite de 3 análisis al día por navegador y 9 por red. Si el informe sigue guardado en este navegador, puedes volver a verlo durante 24 horas sin gastar otro análisis.',
+    'La reescritura, la evaluación y la comparación con IA comparten un límite de 3 análisis al día por navegador y 9 por red. Si el informe sigue guardado en este navegador, puedes volver a verlo durante 24 horas sin gastar otro análisis.',
   ],
 ]
 </script>
@@ -94,10 +94,9 @@ const questions = [
               <Icon name="scan" />Evaluar mi CV
             </button>
           </div>
-          <small
-            ><Icon name="check" /> Sin registro <span>·</span> Exporta en Word y
-            PDF</small
-          >
+          <button class="importLink" @click="$emit('show', 'importCV')">
+            <Icon name="upload" />Importar un CV en PDF, Word o texto
+          </button>
         </div>
         <CoverArt />
       </div>
@@ -208,6 +207,21 @@ em,
 .outline:hover {
   background: #f6f4ff;
   border-color: var(--violet);
+}
+.importLink {
+  font-size: 14px;
+  color: #5438b8;
+  padding: 6px 0;
+  gap: 8px;
+}
+.importLink:hover {
+  text-decoration: underline;
+  background: transparent;
+}
+@media (max-width: 760px) {
+  .importLink {
+    margin: auto;
+  }
 }
 .hero {
   display: grid;

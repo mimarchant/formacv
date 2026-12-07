@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { baseId, tailor, type Portfolio, type Version } from './portfolio'
 const props = defineProps<{ book: Portfolio }>()
 const emit = defineEmits<{ create: [v: Version] }>()
-const sourceId = ref(baseId)
+const sourceId = ref(props.book.active)
 const title = ref('')
 const job = ref('')
 const source = computed(() =>
