@@ -12,10 +12,14 @@ async function openSection(i: number) {
   selected.value = i
   await nextTick()
   const section = root.value?.querySelectorAll<HTMLElement>('.section')[i]
-  section?.scrollIntoView({ block: 'nearest' })
-  section
-    ?.querySelector<HTMLElement>('input,textarea,.add')
-    ?.focus({ preventScroll: true })
+  if (!section) return
+  const field = section.querySelector<HTMLElement>('input,textarea,.add')
+  field?.focus({ preventScroll: true })
+  // Desde Revisión ATS, espera a que la sección tenga su altura final.
+  const panel = section.querySelector('.sectionPanel')
+  await Promise.allSettled(panel?.getAnimations().map((a) => a.finished) ?? [])
+  if (selected.value === i && field === document.activeElement)
+    field?.scrollIntoView({ block: 'nearest' })
 }
 defineExpose({ openSection })
 const personal = [
@@ -73,98 +77,138 @@ function remove(items: unknown[], i: number) {
         /></i>
         <i class="chev"><Icon name="chev" /></i>
       </button>
-      <div v-show="selected === i" :id="'fields-' + key">
-        <div v-if="key === 'name'" class="fields">
-          <label
-            v-for="([field, label, hint], n) in personal"
-            :key="field"
-            :class="{ full: n < 2 }"
-          >
-            {{ label
-            }}<span class="control"
-              ><Icon
-                v-if="n > 1"
-                :name="['', '', 'mail', 'phone', 'pin', 'link'][n]" /><input
-                v-model="cv[field]"
-                :placeholder="hint"
-                :type="
-                  field === 'email'
-                    ? 'email'
-                    : field === 'phone'
-                      ? 'tel'
-                      : 'text'
-                "
-            /></span>
-          </label>
-        </div>
-        <template v-else-if="key === 'work' || key === 'edu'">
-          <div v-for="(item, n) in cv[key]" :key="n" class="fields">
-            <div class="full row">
-              <strong
-                >{{ key === 'work' ? 'Experiencia' : 'Estudio' }}
-                {{ n + 1 }}</strong
-              >
-              <div class="row">
-                <button v-if="n > 0" @click="move<unknown>(cv[key], n)">
-                  Subir
-                </button>
-                <button class="danger" @click="remove(cv[key], n)">
-                  Eliminar
-                </button>
-              </div>
-            </div>
-            <template v-if="'company' in item">
-              <label class="full">Cargo<input v-model="item.role" /></label>
-              <label>Empresa<input v-model="item.company" /></label>
-            </template>
-            <template v-else>
-              <label class="full"
-                >Título o programa<input v-model="item.degree"
-              /></label>
-              <label>Institución<input v-model="item.school" /></label>
-            </template>
+      <div class="sectionPanel" :id="'fields-' + key" :inert="selected !== i">
+        <div class="sectionContent">
+          <div v-if="key === 'name'" class="fields">
             <label
-              >Periodo<input
-                v-model="item.dates"
-                placeholder="Mar 2022 – Actualidad"
-            /></label>
-            <label v-if="'body' in item" class="full"
-              >Logros y responsabilidades
+              v-for="([field, label, hint], n) in personal"
+              :key="field"
+              :class="{ full: n < 2 }"
+            >
+              {{ label
+              }}<span class="control"
+                ><Icon
+                  v-if="n > 1"
+                  :name="['', '', 'mail', 'phone', 'pin', 'link'][n]" /><input
+                  v-model="cv[field]"
+                  :placeholder="hint"
+                  :type="
+                    field === 'email'
+                      ? 'email'
+                      : field === 'phone'
+                        ? 'tel'
+                        : 'text'
+                  "
+              /></span>
+            </label>
+          </div>
+          <template v-else-if="key === 'work' || key === 'edu'">
+            <div v-for="(item, n) in cv[key]" :key="n" class="fields">
+              <div class="full row">
+                <strong
+                  >{{ key === 'work' ? 'Experiencia' : 'Estudio' }}
+                  {{ n + 1 }}</strong
+                >
+                <div class="row">
+                  <button v-if="n > 0" @click="move<unknown>(cv[key], n)">
+                    Subir
+                  </button>
+                  <button class="danger" @click="remove(cv[key], n)">
+                    Eliminar
+                  </button>
+                </div>
+              </div>
+              <template v-if="'company' in item">
+                <label class="full">Cargo<input v-model="item.role" /></label>
+                <label>Empresa<input v-model="item.company" /></label>
+              </template>
+              <template v-else>
+                <label class="full"
+                  >Título o programa<input v-model="item.degree"
+                /></label>
+                <label>Institución<input v-model="item.school" /></label>
+              </template>
+              <label
+                >Periodo<input
+                  v-model="item.dates"
+                  placeholder="Mar 2022 – Actualidad"
+              /></label>
+              <label v-if="'body' in item" class="full"
+                >Logros y responsabilidades
+                <textarea
+                  v-model="item.body"
+                  rows="5"
+                  placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
+                ></textarea>
+              </label>
+            </div>
+            <button
+              v-if="key === 'work'"
+              class="add"
+              @click="
+                cv.work.push({ role: '', company: '', dates: '', body: '' })
+              "
+            >
+              + Agregar experiencia
+            </button>
+            <button
+              v-else
+              class="add"
+              @click="cv.edu.push({ school: '', degree: '', dates: '' })"
+            >
+              + Agregar estudios
+            </button>
+          </template>
+          <div v-else class="fields">
+            <label class="full"
+              >{{ title }}
               <textarea
-                v-model="item.body"
-                rows="5"
-                placeholder="Un logro por línea. Explica qué hiciste, cómo y con qué resultado."
+                v-model="cv[key]"
+                :rows="key === 'summary' ? 6 : 4"
+                :placeholder="prompts[key]"
               ></textarea>
             </label>
           </div>
-          <button
-            v-if="key === 'work'"
-            class="add"
-            @click="
-              cv.work.push({ role: '', company: '', dates: '', body: '' })
-            "
-          >
-            + Agregar experiencia
-          </button>
-          <button
-            v-else
-            class="add"
-            @click="cv.edu.push({ school: '', degree: '', dates: '' })"
-          >
-            + Agregar estudios
-          </button>
-        </template>
-        <div v-else class="fields">
-          <label class="full"
-            >{{ title }}
-            <textarea
-              v-model="cv[key]"
-              :rows="key === 'summary' ? 6 : 4"
-              :placeholder="prompts[key]"
-            ></textarea>
-          </label>
         </div>
       </div>
     </section>
   </div>
 </template>
+
+<style scoped>
+.sectionPanel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.sectionContent {
+  min-height: 0;
+  overflow: hidden;
+}
+.open .sectionPanel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sectionPanel {
+    transition:
+      grid-template-rows 280ms cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 180ms ease;
+  }
+  .sectionTitle .chev {
+    transition:
+      transform 280ms ease,
+      color 180ms ease;
+  }
+  .section {
+    transition:
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .sectionTitle .ico {
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+}
+</style>
