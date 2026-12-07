@@ -411,3 +411,62 @@ test('el informe local requiere ambos textos, valida su integridad y caduca en 2
   assert.equal(rows.size, 0)
   now.mock.restore()
 })
+
+const { fileType, wordXml, pageText, maxBytes } = await load('readResume')
+const { zipSync, strToU8 } = await import('fflate')
+test('acepta únicamente PDF o DOCX válidos en tamaño, sin depender de mayúsculas', () => {
+  assert.equal(fileType({ name: 'perfil.PDF', size: maxBytes }), 'pdf')
+  assert.equal(fileType({ name: 'perfil.docx', size: 100 }), 'docx')
+  for (const file of [
+    { name: 'perfil.doc', size: 3 },
+    { name: 'perfil.pdf', size: 0 },
+    { name: 'perfil.pdf', size: maxBytes + 1 },
+    { name: 'perfil.pdf.exe', size: 10 },
+  ])
+    assert.throws(() => fileType(file))
+})
+test('extrae solo el cuerpo Word de un DOCX generado por FormaCV', async () => {
+  const doc = makeWord(buildLines(demo()), demo().design)
+  const xml = await wordXml(new Uint8Array(await doc.arrayBuffer()))
+  assert.match(xml, /Valentina Soto/)
+  assert.match(xml, /pruebas con Jest/)
+  const zip = zipSync({
+    'word/document.xml': strToU8('<doc>áéñ</doc>'),
+    'word/media/photo.png': strToU8('imagen'),
+  })
+  assert.equal(await wordXml(zip), '<doc>áéñ</doc>')
+})
+test('rechaza un ZIP sin documento, entidades externas y XML demasiado grande', async () => {
+  for (const data of [
+    { 'other.xml': strToU8('texto') },
+    { 'word/document.xml': strToU8('<!DOCTYPE test><doc/>') },
+    { 'word/document.xml': new Uint8Array(4194305) },
+  ])
+    await assert.rejects(wordXml(zipSync(data)))
+})
+test('recompone líneas de PDF respetando separaciones entre palabras', () => {
+  const piece = (str, x, y, width, hasEOL = false) => ({
+    str,
+    transform: [1, 0, 0, 1, x, y],
+    width,
+    height: 10,
+    hasEOL,
+  })
+  assert.equal(
+    pageText([
+      piece('Type', 0, 50, 20),
+      piece('Script', 20, 50, 30),
+      piece('y Vue', 55, 50, 25, true),
+      piece('React', 0, 30, 20),
+      piece('Git', 0, 10, 10),
+    ]),
+    'TypeScript y Vue\nReact\nGit',
+  )
+})
+test('el texto del archivo permite ocultar correo, teléfono y enlaces antes de enviar', async () => {
+  const { redact } = await load('compatibility')
+  assert.equal(
+    redact('CV prueba@example.net +56 9 1234 5678 https://example.net'),
+    'CV [correo] [número] [enlace]',
+  )
+})

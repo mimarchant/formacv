@@ -12,6 +12,7 @@ const paths: Record<string, string> = {
   target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-3 3V4l3-2v3h3l-3 2z',
   plus: 'M5 12h14M12 5v14',
   pen: 'M15 5l4 4M4 16L17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   eye: 'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',

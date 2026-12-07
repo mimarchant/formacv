@@ -12,13 +12,20 @@ import {
   cvLimit,
   offerLimit,
   type Finding,
+  type Payload,
 } from './compatibility'
-const props = defineProps<{ cv: Resume }>()
-const source = computed(() => prepare(props.cv))
+const props = defineProps<
+  { cv: Resume; upload?: never } | { upload: Payload; cv?: never }
+>()
+const emit = defineEmits<{ dismiss: []; results: [] }>()
+const source = computed(() => props.upload ?? prepare(props.cv!))
 const draft = ref({ ...source.value })
 const report = ref<Finding[]>()
 const summary = computed(() => assess(report.value ?? []))
-const reviewing = ref(false)
+const reviewing = ref(!!props.upload)
+watch(report, (value) => {
+  if (value) emit('results')
+})
 const busy = ref(false)
 const error = ref('')
 const labels = {
@@ -70,6 +77,7 @@ watch(
 function forget() {
   pruneCache(true)
   report.value = undefined
+  reviewing.value = !!props.upload
   cached.value = false
 }
 let controller: AbortController | undefined
@@ -80,7 +88,7 @@ function cancel() {
   busy.value = false
   reviewing.value = false
   error.value = ''
-  draft.value = { ...source.value }
+  if (!props.upload) draft.value = { ...source.value }
 }
 watch(
   () => JSON.stringify(source.value),
@@ -207,7 +215,12 @@ async function analyze() {
       </button>
     </template>
     <form v-if="reviewing" @submit.prevent="run">
-      <p>
+      <p v-if="upload">
+        Revisa el orden del texto y elimina nombres, datos de contacto y
+        cualquier información privada. Solo se enviarán los dos textos que ves
+        aquí a Cloudflare Workers AI cuando confirmes.
+      </p>
+      <p v-else>
         Solo enviaremos estos dos textos a Cloudflare Workers AI. Omitimos los
         campos de contacto, nombre, empresas e instituciones. Revisa si quedan
         datos personales en el texto libre y quítalos antes de enviar.
@@ -220,11 +233,21 @@ async function analyze() {
       </p>
       <label
         >Oferta · {{ draft.offer.length }} / {{ offerLimit
-        }}<textarea v-model="draft.offer" rows="4" :disabled="busy" />
+        }}<textarea
+          v-model="draft.offer"
+          placeholder="Pega aquí la descripción y los requisitos del cargo"
+          rows="4"
+          :disabled="busy"
+        />
       </label>
       <label
         >Texto del CV · {{ draft.cv.length }} / {{ cvLimit
-        }}<textarea v-model="draft.cv" rows="6" :disabled="busy" />
+        }}<textarea
+          v-model="draft.cv"
+          placeholder="Pega o corrige el texto de tu CV"
+          :rows="upload ? 9 : 6"
+          :disabled="busy"
+        />
       </label>
       <p v-if="available" class="help" role="status">
         Ya tienes este informe. Abrirlo no envía tus textos ni consume un
@@ -235,7 +258,16 @@ async function analyze() {
         :key="widget"
         @token="token = $event"
       />
-      <p v-if="problem || error" role="alert">{{ problem || error }}</p>
+      <p
+        v-if="
+          (problem &&
+            (!upload || draft.offer.trim() || draft.cv.length > cvLimit)) ||
+          error
+        "
+        role="alert"
+      >
+        {{ problem || error }}
+      </p>
       <div class="actions">
         <button
           class="primary"
@@ -250,7 +282,11 @@ async function analyze() {
                 : available
                   ? 'Abrir informe guardado'
                   : 'Enviar y analizar con IA'
-          }}</button><button class="link" type="button" @click="cancel">
+          }}</button><button
+          class="link"
+          type="button"
+          @click="upload && !report ? emit('dismiss') : cancel()"
+        >
           Cancelar
         </button>
       </div>
@@ -261,7 +297,7 @@ async function analyze() {
       </p>
       <p class="help" role="status" v-else-if="remaining !== undefined">
         Análisis disponibles en este navegador {{ remaining }} de 3 · Se
-        renuevan el {{ resetTime }}.
+        renuevan el {{ resetTime }}
       </p>
       <p v-if="!saved" class="help">
         No se pudo guardar este informe. Si vuelves a analizar, se usará otro
