@@ -69,13 +69,18 @@ function remove(id: string) {
     <div class="row">
       <button class="versionName" @click="emit('select', item.id)">
         <span
-          >{{ item.id === baseId ? 'CV base' : 'Postulación'
+          >{{
+            item.id === baseId
+              ? 'CV base'
+              : item.cv.job.trim()
+                ? 'Postulación'
+                : 'Currículum'
           }}{{ item.id === book.active ? ' · En edición' : '' }}</span
         >
         <strong>{{ item.cv.title }}</strong>
       </button>
       <select
-        v-if="item.id !== baseId"
+        v-if="item.id !== baseId && item.cv.job.trim()"
         v-model="item.stage"
         :aria-label="'Estado de ' + item.cv.title"
       >

@@ -103,7 +103,7 @@ async function generate() {
             : res.status === 403
               ? 'Verifica tu sesión y vuelve a intentarlo.'
               : res.status === 502
-                ? 'No obtuvimos una propuesta válida que conserve las cifras. Revisa el fragmento y vuelve a intentarlo.'
+                ? 'No obtuvimos una propuesta válida. Revisa el fragmento y vuelve a intentarlo.'
                 : 'La IA no está disponible en este momento.'
         return
       }
@@ -199,7 +199,7 @@ function restore() {
             Propuesta guardada · No consumiste otro uso.
           </p>
           <p class="help" v-else-if="remaining !== undefined">
-            Te quedan {{ remaining }} de 3 usos en este navegador.
+            Usos disponibles en este navegador · {{ remaining }} de 3
           </p>
           <p v-if="!stored">
             No se pudo guardar la propuesta en este navegador.

@@ -23,7 +23,7 @@ export function rewritePrompt(mode: RewriteMode) {
     (mode === 'summary'
       ? 'perfil profesional en un párrafo conciso'
       : 'texto de una experiencia laboral, una acción por línea, sin viñetas ni títulos') +
-    '. Devuelve únicamente un JSON válido {"items":["versión directa","versión alternativa"]}. Conserva el idioma, hechos, autoría, alcance, tecnologías, nivel de responsabilidad y todas las cifras exactamente como aparecen. No añadas logros, métricas, herramientas, empleadores, fechas, habilidades ni datos personales. No inventes resultados ni cambies participación por liderazgo. Usa verbos precisos, conserva el tiempo verbal y evita clichés, explicaciones y Markdown. Redacta dos versiones distintas y útiles. Si el texto no contiene información profesional devuelve {"items":[]}.'
+    '. Devuelve únicamente un JSON válido {"items":["versión directa","versión alternativa"]}. Conserva el idioma, hechos, autoría, alcance, tecnologías, nivel de responsabilidad y todas las cifras exactamente como aparecen. No añadas logros, métricas, herramientas, empleadores, fechas, habilidades ni datos personales. No inventes resultados ni cambies participación por liderazgo. Usa verbos precisos, conserva el tiempo verbal y evita clichés, explicaciones y Markdown. Escribe oraciones más breves y naturales que el original. Revisa la ortografía, las tildes y la puntuación final. En español usa la primera persona para las acciones realizadas, por ejemplo «Optimicé» o «Desarrollé». Redacta dos versiones distintas y útiles. Si el texto no contiene información profesional devuelve {"items":[]}.'
   )
 }
 const normalize = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
