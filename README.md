@@ -79,3 +79,11 @@ La aplicación en Pages usa los bindings `AI` y `QUOTAS` (D1) de `wrangler.jsonc
 3. Agrega y reordena dos empleos. Verifica el orden en la vista previa y el archivo Word.
 4. Abre la vista de impresión y revisa que solo aparezca el documento.
 
+
+## Portada y evaluación general
+
+La portada ofrece cuatro recorridos. Crear abre un documento en blanco, evaluar revisa el texto sin una vacante, comparar contrasta el CV con una oferta y adaptar abre una copia editable. El editor sigue disponible en `/#editor`. Los borradores se guardan en el navegador.
+
+La evaluación usa `POST /api/compatibilidad` con `mode: "audit"`, `cv`, `offer: ""` y el token de Turnstile. Comparte la cuota diaria de la comparación y utiliza una clave de caché separada. No requiere nuevos servicios ni migraciones.
+
+El modelo recibe líneas numeradas y devuelve cuatro referencias por cada una de las cinco áreas de `src/audit.ts`. Cero indica falta de evidencia. Cada referencia válida suma cinco puntos. La aplicación comprueba los índices y muestra el texto original para revisar la interpretación de la IA. El resultado es orientativo y no mide el diseño visual ni predice la decisión de un reclutador o un ATS.

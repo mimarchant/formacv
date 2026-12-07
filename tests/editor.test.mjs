@@ -373,6 +373,13 @@ test('renueva el día UTC, limita la red y libera los análisis fallidos', async
   assert.equal(db.rows.size, 1)
   assert.equal(network('2001:db8::1'), network('2001:db8:0:0:1::42'))
 })
+const { verifyAudit, auditScore, numberedLines } = await load('audit')
+const auditInput = { cv: input.cv, offer: '', mode: 'audit' }
+const auditRows = Array.from({ length: 5 }, (_, i) => ({
+  area: i + 1,
+  lines: [1, 0, 1, 1],
+  advice: 'Destaca el impacto del proyecto.',
+}))
 test('el informe local requiere ambos textos, valida su integridad y caduca en 24 h', async (t) => {
   const rows = new Map()
   const store = {
@@ -393,6 +400,15 @@ test('el informe local requiere ambos textos, valida su integridad y caduca en 2
     if (prev) Object.defineProperty(globalThis, 'localStorage', prev)
     else delete globalThis.localStorage
   })
+  const auditKey = await cacheKey(auditInput)
+  assert.notEqual(
+    auditKey.name,
+    (await cacheKey({ ...auditInput, mode: undefined })).name,
+  )
+  assert.equal(await writeCache(auditKey, auditRows), true)
+  assert.deepEqual(await readCache(auditKey, auditInput), auditRows)
+  assert.equal(await readCache(auditKey, input), undefined)
+  pruneCache(true)
   const key = await cacheKey(input)
   const items = verify({ items: exampleRows }, input)
   assert.equal(await writeCache(key, items), true)
@@ -469,4 +485,67 @@ test('el texto del archivo permite ocultar correo, teléfono y enlaces antes de 
     redact('CV prueba@example.net +56 9 1234 5678 https://example.net'),
     'CV [correo] [número] [enlace]',
   )
+})
+
+test('la evaluación exige cinco áreas, veinte criterios y referencias válidas', () => {
+  assert.equal(issue(auditInput), '')
+  assert.ok(issue({ ...auditInput, offer: input.offer }))
+  assert.ok(issue({ ...input, mode: 'other' }))
+  assert.ok(issue({ ...auditInput, cv: 'corto' }))
+  assert.equal(auditScore(verifyAudit({ items: auditRows }, input.cv)), 75)
+  assert.equal(
+    auditScore(auditRows.map((r) => ({ ...r, lines: [0, 0, 0, 0] }))),
+    0,
+  )
+  assert.equal(numberedLines('a'.repeat(801)).length, 3)
+  for (const change of [
+    { area: 2 },
+    { lines: [1, 1, 1] },
+    { lines: [0, 0, 0, 500] },
+    { lines: [0, 0, 0, -1] },
+    { advice: '' },
+  ])
+    assert.throws(() =>
+      verifyAudit(
+        { items: [{ ...auditRows[0], ...change }, ...auditRows.slice(1)] },
+        input.cv,
+      ),
+    )
+  assert.throws(() => verifyAudit({ items: auditRows.slice(1) }, input.cv))
+})
+test('la evaluación omite la oferta y comparte cupo y verificación con comparación', async () => {
+  const db = fakeDb()
+  let message
+  const ai = {
+    run: async (_, request) => {
+      message = JSON.parse(request.messages[1].content)
+      return { response: JSON.stringify({ items: auditRows }) }
+    },
+  }
+  const audit = (data, model = ai) => endpoint(data, model, undefined, db)
+  assert.equal((await audit({ ...auditInput, token: 'fail' })).status, 403)
+  assert.equal(
+    (
+      await audit(auditInput, {
+        run: async () => ({ response: { items: [] } }),
+      })
+    ).status,
+    502,
+  )
+  assert.equal(db.rows.size, 0)
+  const result = await audit(auditInput)
+  assert.equal(result.status, 200)
+  assert.deepEqual((await result.json()).items, auditRows)
+  assert.equal('oferta' in message, false)
+  assert.equal(message.cv[0].line, 1)
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (
+        await audit(input, {
+          run: async () => ({ response: { items: [exampleRows[1]] } }),
+        })
+      ).status,
+      200,
+    )
+  assert.equal((await audit(auditInput)).status, 429)
 })
