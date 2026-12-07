@@ -374,10 +374,14 @@ test('renueva el día UTC, limita la red y libera los análisis fallidos', async
   assert.equal(network('2001:db8::1'), network('2001:db8:0:0:1::42'))
 })
 const { verifyAudit, auditScore, numberedLines } = await load('audit')
-const auditInput = { cv: input.cv, offer: '', mode: 'audit' }
+const auditInput = {
+  cv: 'Reduje los errores un 20% para 80 clientes.\n' + input.cv,
+  offer: '',
+  mode: 'audit',
+}
 const auditRows = Array.from({ length: 5 }, (_, i) => ({
   area: i + 1,
-  lines: [1, 0, 1, 1],
+  lines: i === 2 ? [1, 1, 0, 1] : [1, 0, 1, 1],
   advice: 'Destaca el impacto del proyecto.',
 }))
 test('el informe local requiere ambos textos, valida su integridad y caduca en 24 h', async (t) => {
@@ -492,7 +496,7 @@ test('la evaluación exige cinco áreas, veinte criterios y referencias válidas
   assert.ok(issue({ ...auditInput, offer: input.offer }))
   assert.ok(issue({ ...input, mode: 'other' }))
   assert.ok(issue({ ...auditInput, cv: 'corto' }))
-  assert.equal(auditScore(verifyAudit({ items: auditRows }, input.cv)), 75)
+  assert.equal(auditScore(verifyAudit({ items: auditRows }, auditInput.cv)), 75)
   assert.equal(
     auditScore(auditRows.map((r) => ({ ...r, lines: [0, 0, 0, 0] }))),
     0,
@@ -548,4 +552,20 @@ test('la evaluación omite la oferta y comparte cupo y verificación con compara
       200,
     )
   assert.equal((await audit(auditInput)).status, 429)
+})
+
+test('reconoce un resultado porcentual explícito aunque la IA lo omita y descarta fechas', () => {
+  const rows = auditRows.map((r) => ({ ...r, lines: [1, 0, 1, 0] }))
+  const impact = (cv) => verifyAudit({ items: rows }, cv)[2].lines
+  assert.deepEqual(
+    impact(
+      'Desarrollador 2020 - 2024\nReduje el tiempo de carga del catálogo en un 35% mediante carga diferida.',
+    ),
+    [1, 2, 0, 2],
+  )
+  assert.deepEqual(
+    impact('Desarrollador 2020 - 2024\nObjetivo: aumentar las ventas un 20%'),
+    [1, 0, 0, 0],
+  )
+  assert.deepEqual(impact('Construí sitios para 12 clientes.'), [1, 0, 1, 0])
 })

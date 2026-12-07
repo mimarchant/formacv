@@ -36,8 +36,9 @@ const ordered = computed(() =>
       <summary>Cómo se calcula el puntaje</summary>
       <p>
         Cada área tiene cuatro criterios. Cada criterio con una cita del CV suma
-        5 puntos al total. Abre las áreas para comprobar las citas y revisar lo
-        que falta.
+        5 puntos al total. También se comprueban las cifras y se buscan mejoras
+        porcentuales explícitas en el texto. Abre las áreas para comprobar las
+        citas y revisar lo que falta.
       </p>
     </details>
     <details
