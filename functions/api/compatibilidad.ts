@@ -1,8 +1,15 @@
+import {
+  challenge,
+  session,
+  newSession,
+  reserve,
+  type Protection,
+} from '../../src/server/guard'
 import { issue, verify, type Payload } from '../../src/compatibility'
 
 type Context = {
   request: Request
-  env: {
+  env: Protection & {
     AI?: {
       run(model: string, options: unknown): Promise<{ response: unknown }>
     }
@@ -38,7 +45,6 @@ function readAnswer(raw: unknown, lines: string[]) {
     }),
   }
 }
-const recent = new Map<string, number>()
 function respond(status: number, data: object = {}) {
   return Response.json(data, {
     status,
@@ -49,6 +55,16 @@ function respond(status: number, data: object = {}) {
   })
 }
 export async function onRequest({ request, env }: Context) {
+  const secret = env.TURNSTILE_SECRET
+  const db = env.QUOTAS
+  if (request.method === 'GET') {
+    if (request.headers.get('X-FormaCV') !== 'session') return respond(403)
+    if (!secret || !db || !env.AI) return respond(503)
+    const response = respond(200, { ready: true })
+    if (!(await session(request, secret)))
+      response.headers.set('Set-Cookie', await newSession(secret))
+    return response
+  }
   if (request.method !== 'POST') return respond(405)
   if (request.headers.get('Origin') !== new URL(request.url).origin)
     return respond(403)
@@ -57,23 +73,34 @@ export async function onRequest({ request, env }: Context) {
   const length = Number(request.headers.get('content-length'))
   if (!length || length > 65000) return respond(413)
   let input: Payload
+  let token: unknown
   try {
-    const { cv, offer } = (await request.json()) as Payload
+    const data = (await request.json()) as Payload & { token: unknown }
+    const { cv, offer } = data
+    token = data.token
     input = { cv, offer }
     if (issue(input)) return respond(400)
   } catch {
     return respond(400)
   }
-  if (!env.AI) return respond(503)
-  // Cooldown de apoyo por instancia. No reemplaza una regla de límite global.
+  if (!env.AI || !db || !secret) return respond(503)
   const ip = request.headers.get('CF-Connecting-IP')
-  if (ip) {
-    const now = Date.now()
-    for (const [key, end] of recent) if (end <= now) recent.delete(key)
-    if (recent.has(ip) || recent.size >= 1000) return respond(429)
-    recent.set(ip, now + 15000)
-  }
+  let slot: Awaited<ReturnType<typeof reserve>> | undefined
+  let completed = false
   try {
+    const id = await session(request, secret)
+    if (!id || !ip) return respond(403, { code: 'session' })
+    if (!(await challenge(token, secret, new URL(request.url).hostname, ip)))
+      return respond(403, { code: 'turnstile' })
+    slot = await reserve(db, secret, id, ip)
+    if (!slot.ok) {
+      const res = respond(429, { resetAt: slot.resetAt })
+      res.headers.set(
+        'Retry-After',
+        String(Math.max(1, Math.ceil((slot.resetAt - Date.now()) / 1000))),
+      )
+      return res
+    }
     const lines = input.cv
       .split(/\n/)
       .flatMap((line) => line.match(/.{1,400}(?:\s|$)|.{1,400}/gu) ?? [])
@@ -95,13 +122,20 @@ export async function onRequest({ request, env }: Context) {
       },
     )
     try {
+      const items = verify(readAnswer(result.response, lines), input)
+      if (!items.length) return respond(200, { items })
+      completed = true
       return respond(200, {
-        items: verify(readAnswer(result.response, lines), input),
+        items,
+        remaining: await slot.remaining().catch(() => null),
+        resetAt: slot.resetAt,
       })
     } catch {
       return respond(502)
     }
   } catch {
     return respond(503)
+  } finally {
+    if (slot?.ok && !completed) await slot.release().catch(() => {})
   }
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import type { Resume } from './defaults'
+import TurnstileCheck from './TurnstileCheck.vue'
+import { cacheKey, pruneCache, readCache, writeCache } from './reportCache'
 import Icon from './Icon.vue'
 import {
   assess,
@@ -25,8 +27,54 @@ const labels = {
   ausente: 'Sin evidencia',
 }
 const problem = computed(() => issue(draft.value))
+const token = ref('')
+const widget = ref(0)
+const cached = ref(false)
+const saved = ref(true)
+const available = ref(false)
+const checking = ref(false)
+const remaining = ref<number>()
+const resetAt = ref(0)
+const resetTime = computed(() =>
+  new Date(resetAt.value).toLocaleString('es-CL', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }),
+)
+pruneCache()
+watch(
+  [reviewing, () => JSON.stringify(draft.value)],
+  async ([open], _, onCleanup) => {
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    available.value = false
+    checking.value = false
+    error.value = ''
+    if (!open || problem.value) return
+    checking.value = true
+    const input = { ...draft.value }
+    try {
+      const found = await readCache(await cacheKey(input), input)
+      if (active) available.value = !!found
+    } catch {
+    } finally {
+      if (active) checking.value = false
+    }
+  },
+  { immediate: true },
+)
+function forget() {
+  pruneCache(true)
+  report.value = undefined
+  cached.value = false
+}
 let controller: AbortController | undefined
 function cancel() {
+  token.value = ''
   controller?.abort()
   controller = undefined
   busy.value = false
@@ -43,6 +91,16 @@ watch(
 )
 onBeforeUnmount(cancel)
 async function run() {
+  if (checking.value || busy.value || problem.value) return
+  const text = JSON.stringify(draft.value)
+  const go = () => {
+    if (reviewing.value && text === JSON.stringify(draft.value))
+      return analyze()
+  }
+  if (navigator.locks) await navigator.locks.request('formacv-analysis', go)
+  else await go()
+}
+async function analyze() {
   if (busy.value || problem.value) return
   const task = new AbortController()
   controller = task
@@ -51,12 +109,28 @@ async function run() {
   const payload = { ...draft.value }
   const timer = setTimeout(() => task.abort(), 60000)
   try {
+    const key = await cacheKey(payload)
+    const hit = await readCache(key, payload)
+    if (controller !== task) return
+    if (hit) {
+      report.value = hit
+      cached.value = true
+      saved.value = true
+      remaining.value = undefined
+      reviewing.value = false
+      return
+    }
+    if (!token.value) {
+      available.value = false
+      error.value = 'Completa la verificación para iniciar un nuevo análisis.'
+      return
+    }
     const result = await fetch('/api/compatibilidad', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, token: token.value }),
       signal: task.signal,
-      credentials: 'omit',
+      credentials: 'same-origin',
       redirect: 'error',
     })
     if (controller !== task) return
@@ -64,8 +138,15 @@ async function run() {
       !result.ok ||
       !result.headers.get('content-type')?.includes('application/json')
     ) {
-      if (result.status === 429)
-        error.value = 'Espera unos segundos antes de volver a analizar.'
+      if (result.status === 429) {
+        resetAt.value = (await result.json()).resetAt
+        error.value =
+          'Se alcanzó el límite diario del navegador o la red. Se renueva el ' +
+          resetTime.value +
+          '. Todavía puedes abrir informes guardados.'
+      } else if (result.status === 403)
+        error.value =
+          'La verificación falló. Habilita las cookies de este sitio y vuelve a verificar.'
       else if (result.status === 502)
         error.value =
           'No pudimos comprobar las citas del análisis. Prueba con una oferta más breve.'
@@ -74,13 +155,20 @@ async function run() {
           'La IA no está disponible ahora. Puedes seguir usando la comparación local.'
       return
     }
-    const items = verify(await result.json(), payload)
+    const data = await result.json()
+    const items = verify(data, payload)
     if (controller !== task) return
     if (!items.length) {
       error.value =
         'No se identificaron requisitos profesionales. Agrega las responsabilidades o requisitos del cargo.'
       return
     }
+    const stored = await writeCache(key, items)
+    if (controller !== task) return
+    remaining.value = data.remaining ?? undefined
+    resetAt.value = data.resetAt
+    cached.value = false
+    saved.value = stored
     report.value = items
     reviewing.value = false
   } catch {
@@ -91,6 +179,8 @@ async function run() {
   } finally {
     clearTimeout(timer)
     if (controller === task) {
+      token.value = ''
+      widget.value++
       busy.value = false
       controller = undefined
     }
@@ -123,8 +213,10 @@ async function run() {
         datos personales en el texto libre y quítalos antes de enviar.
       </p>
       <p class="help">
-        Los cambios aquí solo afectan al análisis. El informe se pierde al
-        cambiar de CV, editar los datos analizados o recargar.
+        Puedes hacer 3 análisis nuevos por navegador al día, con un máximo de 9
+        por red. La cuota se renueva a las 00:00 UTC. Guardamos el informe en
+        este navegador durante 24 horas para reutilizarlo si ambos textos
+        coinciden.
       </p>
       <label
         >Oferta · {{ draft.offer.length }} / {{ offerLimit
@@ -134,17 +226,47 @@ async function run() {
         >Texto del CV · {{ draft.cv.length }} / {{ cvLimit
         }}<textarea v-model="draft.cv" rows="6" :disabled="busy" />
       </label>
+      <p v-if="available" class="help" role="status">
+        Ya tienes este informe. Abrirlo no envía tus textos ni consume un
+        análisis.
+      </p>
+      <TurnstileCheck
+        v-if="!problem && !available && (!checking || token)"
+        :key="widget"
+        @token="token = $event"
+      />
       <p v-if="problem || error" role="alert">{{ problem || error }}</p>
       <div class="actions">
-        <button class="primary" type="submit" :disabled="busy || !!problem">
+        <button
+          class="primary"
+          type="submit"
+          :disabled="busy || !!problem || checking || (!available && !token)"
+        >
           {{
-            busy ? 'Analizando requisitos…' : 'Enviar y analizar con IA'
+            busy
+              ? 'Analizando requisitos…'
+              : checking
+                ? 'Buscando informe…'
+                : available
+                  ? 'Abrir informe guardado'
+                  : 'Enviar y analizar con IA'
           }}</button><button class="link" type="button" @click="cancel">
           Cancelar
         </button>
       </div>
     </form>
     <template v-else-if="report">
+      <p class="help" role="status" v-if="cached">
+        Informe guardado · No consumiste otro análisis.
+      </p>
+      <p class="help" role="status" v-else-if="remaining !== undefined">
+        Análisis disponibles en este navegador {{ remaining }} de 3 · Se
+        renuevan el {{ resetTime }}.
+      </p>
+      <p v-if="!saved" class="help">
+        No se pudo guardar este informe. Si vuelves a analizar, se usará otro
+        cupo.
+      </p>
       <div class="verdict" role="status">
         <strong>{{ summary.score }}<small>/100</small></strong>
         <div>
@@ -183,10 +305,22 @@ async function run() {
       <button class="link" @click="reviewing = true">
         Revisar textos y volver a analizar
       </button>
+      <button
+        type="button"
+        v-if="saved"
+        class="link clearCache"
+        @click="forget"
+      >
+        Borrar informes guardados en este navegador
+      </button>
     </template>
   </section>
 </template>
 <style scoped>
+.clearCache {
+  margin-top: 14px;
+  text-align: left;
+}
 .agent {
   border: 1px solid #d9d0f9;
   border-radius: 16px;
