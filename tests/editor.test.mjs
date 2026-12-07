@@ -206,14 +206,28 @@ test('la función solo transmite el texto consentido y responde sin caché', asy
     { ...input, email: 'privado' },
     {
       run: async (_, params) => {
-        assert.deepEqual(JSON.parse(params.messages[1].content), input)
-        return { response: { items: exampleRows } }
+        const message = JSON.parse(params.messages[1].content)
+        assert.equal(message.oferta, input.offer)
+        assert.equal(message.cv.map((x) => x.texto).join('\n'), input.cv)
+        const line = message.cv.find((x) =>
+          x.texto.includes('28 componentes'),
+        ).line
+        return {
+          response: JSON.stringify({
+            items: [
+              { ...exampleRows[0], line, evidence: 'contenido inventado' },
+              exampleRows[1],
+            ],
+          }),
+        }
       },
     },
   )
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
-  assert.equal((await response.json()).items.length, 2)
+  const { items } = await response.json()
+  assert.equal(items.length, 2)
+  assert.match(items[1].evidence, /28 componentes/)
 })
 test('la función bloquea otros orígenes y responde ante errores sin simular resultados', async () => {
   assert.equal(
@@ -227,4 +241,13 @@ test('la función bloquea otros orígenes y responde ante errores sin simular re
       .status,
     502,
   )
+})
+
+test('rechaza referencias a líneas que no existen', async () => {
+  const result = await endpoint(input, {
+    run: async () => ({
+      response: { items: [{ ...exampleRows[0], line: 777 }] },
+    }),
+  })
+  assert.equal(result.status, 502)
 })
