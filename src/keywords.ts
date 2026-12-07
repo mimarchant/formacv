@@ -24,7 +24,7 @@ por posición postular principales profesional que queremos realizar requiere re
 requisitos responsabilidad responsabilidades responsable role se ser servicios será si
 sin skills sobre su sus sólida tener the this tienes
 titulación titulado to trabajar trabajo tu un una uno usamos
-usando valoramos we will with y years you your área`).split(' '),
+usando valoramos valoran we will with y years you your área`).split(' '),
 )
 export function suggest(job: string) {
   const words = job.match(/[\p{L}\d+#.]+/gu) || []

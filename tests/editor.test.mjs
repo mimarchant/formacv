@@ -125,3 +125,106 @@ test('rechaza respaldos incompletos y descarta opciones de diseño desconocidas'
     blank().design,
   )
 })
+
+const { assess, prepare, verify, issue } = await load('compatibility')
+const { onRequest } = (
+  await runnerImport('./functions/api/compatibilidad.ts', { configFile: false })
+).module
+const input = prepare({
+  ...demo(),
+  job: 'Se requiere experiencia con React. SQL es excluyente.',
+})
+const exampleRows = [
+  {
+    requirement: 'React',
+    priority: 'obligatorio',
+    status: 'cumple',
+    evidence: 'React y TypeScript',
+    advice: 'Tu biblioteca muestra experiencia.',
+  },
+  {
+    requirement: 'SQL',
+    priority: 'excluyente',
+    status: 'ausente',
+    evidence: '',
+    advice: '¿Has trabajado con consultas SQL?',
+  },
+]
+test('el envío excluye identidad, contacto, empleadores y centros de estudio', () => {
+  const cv = demo()
+  cv.summary = 'Contacto correo@example.net +56 9 1234 5678 https://example.net'
+  cv.job = 'Se requiere Vue. mail@example.org'
+  const result = prepare(cv)
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /example|Soto|Nube Digital|Universidad|1234|Santiago/,
+  )
+  assert.match(result.cv, /React/)
+  assert.ok(issue({ cv: '', offer: '' }))
+  assert.ok(issue({ ...result, cv: 'a'.repeat(10001) }))
+})
+test('un excluyente sin evidencia se destaca y los parciales valen la mitad', () => {
+  const items = verify({ items: exampleRows }, input)
+  assert.equal(assess(items).score, 40)
+  assert.equal(assess(items).pending, 1)
+  assert.equal(assess([{ ...items[0], status: 'parcial' }]).score, 50)
+  assert.equal(assess([]).score, 0)
+  assert.equal(
+    verify({ items: exampleRows.concat(exampleRows) }, input).length,
+    2,
+  )
+})
+test('descarta informes con citas inexistentes, requisitos inventados o categorías inválidas', () => {
+  for (const change of [
+    { evidence: '10 años en React' },
+    { requirement: 'Angular' },
+    { priority: 'constructor' },
+    { status: 'excelente' },
+  ]) {
+    assert.throws(() =>
+      verify({ items: [{ ...exampleRows[0], ...change }] }, input),
+    )
+  }
+})
+function endpoint(data, ai, origin = 'https://cv.test') {
+  const body = JSON.stringify(data)
+  return onRequest({
+    request: new Request('https://cv.test/api/compatibilidad', {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        'content-length': String(new TextEncoder().encode(body).length),
+      },
+      body,
+    }),
+    env: { AI: ai },
+  })
+}
+test('la función solo transmite el texto consentido y responde sin caché', async () => {
+  const response = await endpoint(
+    { ...input, email: 'privado' },
+    {
+      run: async (_, params) => {
+        assert.deepEqual(JSON.parse(params.messages[1].content), input)
+        return { response: { items: exampleRows } }
+      },
+    },
+  )
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal((await response.json()).items.length, 2)
+})
+test('la función bloquea otros orígenes y responde ante errores sin simular resultados', async () => {
+  assert.equal(
+    (await endpoint(input, undefined, 'https://otra.test')).status,
+    403,
+  )
+  assert.equal((await endpoint({})).status, 400)
+  assert.equal((await endpoint(input)).status, 503)
+  assert.equal(
+    (await endpoint(input, { run: async () => ({ response: 'invalido' }) }))
+      .status,
+    502,
+  )
+})

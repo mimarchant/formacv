@@ -1,0 +1,321 @@
+<script setup lang="ts">
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import type { Resume } from './defaults'
+import Icon from './Icon.vue'
+import {
+  assess,
+  prepare,
+  issue,
+  verify,
+  cvLimit,
+  offerLimit,
+  type Finding,
+} from './compatibility'
+const props = defineProps<{ cv: Resume }>()
+const source = computed(() => prepare(props.cv))
+const draft = ref({ ...source.value })
+const report = ref<Finding[]>()
+const summary = computed(() => assess(report.value ?? []))
+const reviewing = ref(false)
+const busy = ref(false)
+const error = ref('')
+const labels = {
+  cumple: 'Cumple',
+  parcial: 'Parcial',
+  ausente: 'Sin evidencia',
+}
+const problem = computed(() => issue(draft.value))
+let controller: AbortController | undefined
+function cancel() {
+  controller?.abort()
+  controller = undefined
+  busy.value = false
+  reviewing.value = false
+  error.value = ''
+  draft.value = { ...source.value }
+}
+watch(
+  () => JSON.stringify(source.value),
+  () => {
+    cancel()
+    report.value = undefined
+  },
+)
+onBeforeUnmount(cancel)
+async function run() {
+  if (busy.value || problem.value) return
+  const task = new AbortController()
+  controller = task
+  busy.value = true
+  error.value = ''
+  const payload = { ...draft.value }
+  const timer = setTimeout(() => task.abort(), 60000)
+  try {
+    const result = await fetch('/api/compatibilidad', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: task.signal,
+      credentials: 'omit',
+      redirect: 'error',
+    })
+    if (controller !== task) return
+    if (
+      !result.ok ||
+      !result.headers.get('content-type')?.includes('application/json')
+    ) {
+      if (result.status === 429)
+        error.value = 'Espera unos segundos antes de volver a analizar.'
+      else if (result.status === 502)
+        error.value =
+          'No pudimos comprobar las citas del análisis. Prueba con una oferta más breve.'
+      else
+        error.value =
+          'La IA no está disponible ahora. Puedes seguir usando la comparación local.'
+      return
+    }
+    const items = verify(await result.json(), payload)
+    if (controller !== task) return
+    if (!items.length) {
+      error.value =
+        'No se identificaron requisitos profesionales. Agrega las responsabilidades o requisitos del cargo.'
+      return
+    }
+    report.value = items
+    reviewing.value = false
+  } catch {
+    if (controller === task)
+      error.value = task.signal.aborted
+        ? 'El análisis tardó demasiado. Intenta nuevamente.'
+        : 'No se pudo obtener un informe verificable. Revisa tu conexión y vuelve a intentarlo.'
+  } finally {
+    clearTimeout(timer)
+    if (controller === task) {
+      busy.value = false
+      controller = undefined
+    }
+  }
+}
+</script>
+<template>
+  <section class="agent" aria-label="Compatibilidad con IA">
+    <div class="agentTop">
+      <Icon name="target" />
+      <h2>Compatibilidad con IA</h2>
+    </div>
+    <template v-if="!reviewing && !report">
+      <p>
+        Compara lo que pide la oferta con tu experiencia. Descubre qué
+        requisitos puedes respaldar y cuáles conviene aclarar.
+      </p>
+      <p v-if="!source.offer" class="help">
+        Pega la descripción del cargo en «Oferta y palabras clave» para
+        comenzar.
+      </p>
+      <button v-else class="primary" @click="reviewing = true">
+        Revisar datos para el análisis
+      </button>
+    </template>
+    <form v-if="reviewing" @submit.prevent="run">
+      <p>
+        Solo enviaremos estos dos textos a Cloudflare Workers AI. Omitimos los
+        campos de contacto, nombre, empresas e instituciones. Revisa si quedan
+        datos personales en el texto libre y quítalos antes de enviar.
+      </p>
+      <p class="help">
+        Los cambios aquí solo afectan al análisis. El informe se pierde al
+        cambiar de CV, editar los datos analizados o recargar.
+      </p>
+      <label
+        >Oferta · {{ draft.offer.length }} / {{ offerLimit
+        }}<textarea v-model="draft.offer" rows="4" :disabled="busy" />
+      </label>
+      <label
+        >Texto del CV · {{ draft.cv.length }} / {{ cvLimit
+        }}<textarea v-model="draft.cv" rows="6" :disabled="busy" />
+      </label>
+      <p v-if="problem || error" role="alert">{{ problem || error }}</p>
+      <div class="actions">
+        <button class="primary" type="submit" :disabled="busy || !!problem">
+          {{
+            busy ? 'Analizando requisitos…' : 'Enviar y analizar con IA'
+          }}</button><button class="link" type="button" @click="cancel">
+          Cancelar
+        </button>
+      </div>
+    </form>
+    <template v-else-if="report">
+      <div class="verdict" role="status">
+        <strong>{{ summary.score }}<small>/100</small></strong>
+        <div>
+          <b>{{ summary.verdict }}</b><small
+            >{{ report.filter((i) => i.status === 'cumple').length }} de
+            {{ report.length }} requisitos respaldados por completo</small
+          >
+        </div>
+      </div>
+      <p v-if="summary.pending" class="warning">
+        Hay requisitos excluyentes sin respaldo completo, incluso si el puntaje
+        es alto.
+      </p>
+      <details class="method">
+        <summary>Cómo se calcula el puntaje</summary>
+        <p>
+          Cada requisito excluyente pesa 3, cada obligatorio 2 y los demás 1.
+          «Cumple» suma el peso completo, «Parcial» la mitad y «Sin evidencia»
+          cero. El resultado se divide por el peso total y se lleva a 100.
+        </p>
+      </details>
+      <p class="help">
+        Estimación sobre el texto enviado. La IA puede omitir o interpretar mal
+        requisitos. Revisa las citas antes de editar tu CV.
+      </p>
+      <article v-for="item in report" :key="item.requirement">
+        <div class="statusLine">
+          <span :class="item.status">{{ labels[item.status] }}</span>{{
+            item.priority
+          }}
+        </div>
+        <h3>{{ item.requirement }}</h3>
+        <blockquote v-if="item.evidence">«{{ item.evidence }}»</blockquote>
+        <p>{{ item.advice }}</p>
+      </article>
+      <button class="link" @click="reviewing = true">
+        Revisar textos y volver a analizar
+      </button>
+    </template>
+  </section>
+</template>
+<style scoped>
+.agent {
+  border: 1px solid #d9d0f9;
+  border-radius: 16px;
+  padding: 18px;
+  margin: 18px 0;
+  background: linear-gradient(135deg, #f2efff, white 360px);
+  overflow-wrap: anywhere;
+}
+.agentTop,
+.actions,
+.verdict,
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.agentTop {
+  color: #5335bd;
+}
+.agent h2 {
+  font-size: 17px;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+.agent p {
+  font-size: 14px;
+  color: #49465d;
+  line-height: 1.55;
+  margin: 10px 0 14px;
+}
+.agent .help,
+.agent .method p {
+  font-size: 13px;
+}
+.agent .primary {
+  width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 42px;
+}
+.agent label {
+  display: block;
+  margin: 12px 0;
+}
+.agent textarea {
+  background: white;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.actions .primary {
+  flex: 1;
+  min-width: 175px;
+}
+.agent [role='alert'],
+.agent .warning {
+  color: #8a4213;
+  background: #fff3de;
+  border-radius: 9px;
+  padding: 10px;
+}
+.verdict {
+  margin: 18px 0;
+  gap: 14px;
+}
+.verdict strong {
+  font-size: 34px;
+  letter-spacing: -1px;
+  color: #4d31b2;
+}
+.verdict small {
+  font-size: 12px;
+  color: #656278;
+  letter-spacing: 0;
+}
+.verdict div small {
+  display: block;
+  margin-top: 5px;
+}
+.method summary,
+.agent .link {
+  color: #583ac4;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.agent article {
+  padding: 16px 0;
+  border-top: 1px solid #e8e5f1;
+}
+.statusLine {
+  font-size: 12px;
+  text-transform: capitalize;
+  color: #625f74;
+}
+.statusLine span {
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-transform: none;
+}
+.cumple {
+  background: #e1f7ef;
+  color: #11684b;
+}
+.parcial {
+  background: #fff1d9;
+  color: #894209;
+}
+.ausente {
+  background: #feebee;
+  color: #a32b49;
+}
+.agent h3 {
+  margin: 9px 0;
+  font-size: 15px;
+}
+.agent blockquote {
+  margin: 8px 0;
+  border-left: 3px solid #bfb0fe;
+  padding: 3px 0 3px 11px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #514f65;
+}
+.agent article p {
+  margin-bottom: 0;
+}
+</style>

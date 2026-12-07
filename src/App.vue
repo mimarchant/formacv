@@ -195,7 +195,7 @@ function printCV() {
               <i><Icon name="target" /></i
               ><span
                 ><strong>Adaptar a una oferta</strong
-                ><small>Crea una versión para cada postulación</small></span
+                ><small>Compara tu CV con el cargo, con o sin IA</small></span
               ><Icon name="plus" />
             </button>
           </div>

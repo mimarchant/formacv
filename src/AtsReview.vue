@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { sections, type Resume } from './defaults'
 import { suggest } from './keywords'
 import { analyze, prioritize } from './match'
+import CompatibilityPanel from './CompatibilityPanel.vue'
 import Icon from './Icon.vue'
 const cv = defineModel<Resume>({ required: true })
 defineEmits<{ edit: [index: number]; adapt: [] }>()
@@ -83,10 +84,11 @@ function changeOffer(event: Event) {
         Volver a sugerir términos
       </button>
     </details>
+    <CompatibilityPanel :cv="cv" />
     <div v-if="result.total" id="results">
       <div class="coverage" aria-live="polite">
         <div class="row">
-          <h2>Coincidencias</h2>
+          <h2>Coincidencias locales</h2>
           <strong>{{ result.found }} de {{ result.total }}</strong>
         </div>
         <div class="meter" aria-hidden="true">
