@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pasteResumeText } from './resumeText'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import AuditResults from './AuditResults.vue'
 import { verifyAudit, type AuditItem } from './audit'
@@ -271,6 +272,7 @@ async function analyze() {
         >Texto del CV · {{ draft.cv.length }} / {{ cvLimit
         }}<textarea
           v-model="draft.cv"
+          @paste="pasteResumeText"
           placeholder="Pega o corrige el texto de tu CV"
           :rows="upload ? 9 : 6"
           :disabled="busy"

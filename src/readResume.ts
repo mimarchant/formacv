@@ -1,3 +1,4 @@
+import { repairAccents } from './resumeText'
 import { unzipSync } from 'fflate'
 export const maxBytes = 5 * 1024 * 1024
 export const maxPages = 15
@@ -90,7 +91,7 @@ export function pageText(items: Piece[]) {
     if (item.hasEOL) result.push('\n')
     last = item
   }
-  return result.join('')
+  return repairAccents(result.join(''))
 }
 
 async function pdfText(data: Uint8Array, signal: AbortSignal) {

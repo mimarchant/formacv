@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pasteResumeText } from './resumeText'
 import { ref, nextTick, computed } from 'vue'
 import { importResume } from './importResume'
 import { buildLines, checks } from './resume'
@@ -57,6 +58,7 @@ function back() {
         >Texto del CV<textarea
           rows="11"
           v-model="text"
+          @paste="pasteResumeText"
           placeholder="Pega el texto de tu CV o corrige el contenido del archivo"
         ></textarea>
       </label>

@@ -234,6 +234,7 @@ function fakeDb() {
 }
 const { importResume } = await load('importResume')
 const { rewriteIssue, verifyRewrite } = await load('rewrite')
+const { repairAccents } = await load('resumeText')
 const originalFetch = globalThis.fetch
 test.after(() => {
   globalThis.fetch = originalFetch
@@ -699,4 +700,39 @@ test('la reescritura envía solo el fragmento, comparte cupo y devuelve reservas
   )
   assert.equal((await run(req)).status, 429)
   assert.equal(calls, 2)
+})
+
+test('recompone acentos del PDF antes de detectar el perfil y las habilidades', () => {
+  const piece = (str, x) => ({
+    str,
+    transform: [1, 0, 0, 1, x, 50],
+    width: str.length * 5,
+    height: 10,
+    hasEOL: false,
+  })
+  const text = pageText([
+    piece('Perfil profesional\nDesarrollador con m´', 0),
+    piece(
+      'as de 5 a˜nos de experiencia en aplicaciones m´oviles. SEO t´ecnico y equipos ´agiles.\nHabilidades T´ecnicas\nLenguajes: JavaScript, TypeScript, Python',
+      0,
+    ),
+  ])
+  const { cv } = importResume(text)
+  assert.equal(
+    cv.summary,
+    'Desarrollador con más de 5 años de experiencia en aplicaciones móviles. SEO técnico y equipos ágiles.',
+  )
+  assert.equal(cv.skills, 'Lenguajes: JavaScript, TypeScript, Python')
+})
+test('repara mayúsculas, diéresis, i sin punto y formas Unicode descompuestas', () => {
+  const s =
+    '´A ´E ´I ´O ´U ˜N ´a ´e ´ı ´o ´u ˜n ¨u ¨U a\u0301 n\u0303 u\u0308 T´ ecnico'
+  const fixed = 'Á É Í Ó Ú Ñ á é í ó ú ñ ü Ü á ñ ü Técnico'
+  assert.equal(repairAccents(s), fixed)
+  assert.equal(repairAccents(fixed), fixed)
+})
+test('conserva apóstrofos, símbolos técnicos, enlaces y saltos de línea', () => {
+  const text =
+    "O'Neil · D’Angelo · C++ · Node.js · ~npm · https://example.org/~name · 35%\n´\nantes"
+  assert.equal(repairAccents(text), text)
 })
