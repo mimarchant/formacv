@@ -61,6 +61,28 @@ test('Word conserva el texto y los ajustes de la plantilla sin tablas ni imágen
   assert.doesNotMatch(content, /<w:tbl|<w:drawing/)
 })
 
+test('Word usa títulos y viñetas reales, y define cada estilo que aplica', async () => {
+  const { unzipSync, strFromU8 } = await import('fflate')
+  const blob = makeWord(buildLines(demo()), demo().design)
+  const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+  const read = (name) => strFromU8(files[name])
+  const xml = read('word/document.xml')
+  const count = (id) => xml.split(`<w:pStyle w:val="${id}"/>`).length - 1
+  assert.equal(count('Title'), 1)
+  assert.equal(count('Heading1'), 5)
+  assert.equal(count('Heading2'), 3)
+  assert.equal(count('ListBullet'), 5)
+  assert.equal(xml.split('<w:numId w:val="1"/>').length - 1, 5)
+  assert.ok(!xml.includes('•'))
+  assert.match(xml, />Experiencia laboral</)
+  const styles = read('word/styles.xml')
+  for (const [, id] of xml.matchAll(/<w:pStyle w:val="(\w+)"/g))
+    assert.ok(styles.includes(`w:styleId="${id}"`), id)
+  assert.match(read('word/numbering.xml'), /<w:num w:numId="1">/)
+  for (const part of ['document', 'styles', 'numbering'])
+    assert.ok(read('[Content_Types].xml').includes(`/word/${part}.xml`), part)
+})
+
 const { restore, tailor, parseResume } = await load('portfolio')
 const { analyze, prioritize } = await load('match')
 const { suggest } = await load('keywords')
