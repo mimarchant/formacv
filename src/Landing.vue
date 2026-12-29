@@ -133,13 +133,22 @@ const questions = [
           <h2>Preguntas frecuentes</h2>
           <details v-for="[q, a] in questions" :key="q">
             <summary>{{ q }}<Icon name="chev" /></summary>
-            <p>{{ a }}</p>
+            <p>
+              {{ a }}
+              <a
+                v-if="q === '¿Dónde se guardan mis datos?'"
+                href="#privacidad"
+                class="privacyMore"
+                >Leer sobre privacidad</a
+              >
+            </p>
           </details>
         </div>
       </div>
     </div>
     <div class="wrap foot">
-      <b>FormaCV</b><a href="#inicio">Volver arriba ↑</a>
+      <b>FormaCV</b><a href="#privacidad">Privacidad</a
+      ><a href="#inicio">Volver arriba ↑</a>
     </div>
   </div>
 </template>
@@ -386,6 +395,10 @@ li:before {
   text-align: center;
   line-height: 30px;
   font-weight: 700;
+}
+.privacyMore {
+  color: #5438b8;
+  text-decoration: underline;
 }
 details,
 .foot {
