@@ -25,7 +25,13 @@ export function parseResume(value: unknown): Resume {
   const cv = blank()
   if (!record(value)) throw Error('Formato no válido')
   for (const key of Object.keys(cv) as (keyof Resume)[]) {
-    if (key === 'design' || key === 'work' || key === 'edu' || key === 'demo')
+    if (
+      key === 'design' ||
+      key === 'work' ||
+      key === 'projects' ||
+      key === 'edu' ||
+      key === 'demo'
+    )
       continue
     const item = value[key]
     if (typeof item !== 'string') throw Error('Falta el campo ' + key)
@@ -57,6 +63,25 @@ export function parseResume(value: unknown): Resume {
         school,
         dates,
       }))
+  }
+  // Los CV guardados antes de esta sección no tienen el campo.
+  if (value.projects !== undefined) {
+    const list = value.projects
+    const fields = ['name', 'tech', 'dates', 'link', 'body']
+    if (
+      !Array.isArray(list) ||
+      !list.every(
+        (x) => record(x) && fields.every((f) => typeof x[f] === 'string'),
+      )
+    )
+      throw Error('Sección no válida')
+    cv.projects = list.map(({ name, tech, dates, link, body }) => ({
+      name,
+      tech,
+      dates,
+      link,
+      body,
+    }))
   }
   cv.demo = value.demo === true
   const d = value.design

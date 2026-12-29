@@ -5,6 +5,13 @@ export interface Job {
   dates: string
   body: string
 }
+export interface Project {
+  name: string
+  tech: string
+  dates: string
+  link: string
+  body: string
+}
 export interface Study {
   degree: string
   school: string
@@ -22,6 +29,7 @@ export interface Resume {
   link: string
   summary: string
   work: Job[]
+  projects: Project[]
   edu: Study[]
   skills: string
   langs: string
@@ -40,6 +48,7 @@ export const blank = (): Resume => ({
   link: '',
   summary: '',
   work: [],
+  projects: [],
   edu: [],
   skills: '',
   langs: '',
@@ -87,8 +96,11 @@ export const sections = [
   ['user', 'Datos personales', 'name'],
   ['file', 'Perfil profesional', 'summary'],
   ['bag', 'Experiencia laboral', 'work'],
+  ['folder', 'Proyectos', 'projects'],
   ['cap', 'Educación', 'edu'],
   ['star', 'Habilidades', 'skills'],
   ['globe', 'Idiomas', 'langs'],
   ['file', 'Certificaciones y cursos', 'extra'],
 ] as const
+export const sectionIndex = (key: (typeof sections)[number][2]) =>
+  sections.findIndex((section) => section[2] === key)

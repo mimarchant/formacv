@@ -39,6 +39,7 @@ function useDraft(cv: Resume) {
         phone: '',
         link: '',
         work: cv.work.map((item) => ({ ...item, company: '' })),
+        projects: cv.projects.map((item) => ({ ...item, link: '' })),
         edu: cv.edu.map((item) => ({ ...item, school: '' })),
       })
         .map(([, value]) => value)

@@ -4,7 +4,7 @@ import { runnerImport } from 'vite'
 
 const load = async (name) =>
   (await runnerImport('./src/' + name + '.ts', { configFile: false })).module
-const { blank, demo } = await load('defaults')
+const { blank, demo, sections, sectionIndex } = await load('defaults')
 const { buildLines, compare, checks } = await load('resume')
 const { makeWord } = await load('docx')
 
@@ -635,7 +635,7 @@ test('importa el texto exportado por FormaCV en una copia independiente', () => 
 })
 test('importa títulos en inglés, periodos y datos sin clasificar', () => {
   const { cv, pending } = importResume(
-    'Ana Lagos\nWeb developer\nana@example.com\nSummary: Frontend developer\nWork experience\nDeveloper | Example | Jan 2021 - Present\n• Delivered 4 applications.\nEducation\nIngeniería en Computación\nUniversidad Central | 2020\nSkills: Vue, Git\nProjects\nMi proyecto',
+    'Ana Lagos\nWeb developer\nana@example.com\nSummary: Frontend developer\nWork experience\nDeveloper | Example | Jan 2021 - Present\n• Delivered 4 applications.\nEducation\nIngeniería en Computación\nUniversidad Central | 2020\nSkills: Vue, Git\nProjects\nMi proyecto\nIntereses\nFotografía',
   )
   assert.equal(cv.name, 'Ana Lagos')
   assert.equal(cv.work[0].company, 'Example')
@@ -644,7 +644,8 @@ test('importa títulos en inglés, periodos y datos sin clasificar', () => {
   assert.equal(cv.edu[0].degree, 'Ingeniería en Computación')
   assert.equal(cv.edu[0].school, 'Universidad Central')
   assert.equal(cv.skills, 'Vue, Git')
-  assert.match(pending, /Mi proyecto/)
+  assert.equal(cv.projects[0].name, 'Mi proyecto')
+  assert.match(pending, /Fotografía/)
 })
 test('une las líneas cortadas por el PDF sin mezclar logros, cargos ni categorías', () => {
   const { cv, pending } = importResume(`Ana Lagos
@@ -690,6 +691,71 @@ Sur
       ['Desarrolladora Web', 'Sur', 1],
     ],
   )
+})
+const project = {
+  name: 'Ruta Verde',
+  tech: 'Vue 3, NestJS, PostgreSQL',
+  dates: '2024 – 2025',
+  link: 'https://ruta.example',
+  body: 'Creé un planificador de viajes en bicicleta.\nIntegré mapas con Leaflet.',
+}
+test('los proyectos se exportan, se importan y cuentan como evidencia', () => {
+  const original = demo()
+  const second = { ...project, name: 'Faro', tech: 'React', dates: '', link: '' }
+  original.projects = [project, second]
+  const lines = buildLines(original)
+  const titles = lines.filter(([k]) => k === 'heading').map(([, v]) => v)
+  assert.deepEqual(titles.slice(1, 4), [
+    'Experiencia laboral',
+    'Proyectos',
+    'Educación',
+  ])
+  const { cv, pending } = importResume(lines.map(([, v]) => v).join('\n'))
+  assert.deepEqual(cv.projects, original.projects)
+  assert.deepEqual(cv.work, original.work)
+  assert.equal(pending, '')
+  original.terms = 'Leaflet, NestJS'
+  const r = analyze(original)
+  assert.equal(r.evidence[0].source, 'Ruta Verde')
+  assert.equal(r.mentioned[0].source, 'Proyecto')
+  assert.equal(sections[r.mentioned[0].section][2], 'projects')
+  const sent = prepare(original).cv
+  assert.match(sent, /Integré mapas/)
+  assert.doesNotMatch(sent, /ruta\.example/)
+})
+test('importa proyectos escritos en una línea y sus tecnologías', () => {
+  const { cv } = importResume(`Proyectos
+Ruta Verde — NestJS, Vue 3: planificador de viajes con mapas y una API propia para ciclistas,
+con avisos diarios.
+Faro — Vue 3: panel de mediciones.
+Agenda
+• Coordina turnos.
+Tecnologías: React, Node.js
+Educación
+Ingeniería | Universidad Central | 2020`)
+  assert.deepEqual(
+    cv.projects.map((p) => [p.name, p.tech, p.body]),
+    [
+      [
+        'Ruta Verde',
+        'NestJS, Vue 3',
+        'planificador de viajes con mapas y una API propia para ciclistas, con avisos diarios.',
+      ],
+      ['Faro', 'Vue 3', 'panel de mediciones.'],
+      ['Agenda', 'React, Node.js', 'Coordina turnos.'],
+    ],
+  )
+  assert.equal(cv.edu.length, 1)
+})
+test('abre los CV guardados antes de Proyectos y valida los nuevos', () => {
+  const { projects, ...old } = demo()
+  assert.deepEqual(parseResume(old), demo())
+  const cv = { ...demo(), projects: [project] }
+  assert.deepEqual(parseResume(cv).projects, [project])
+  assert.notEqual(parseResume(cv).projects[0], project)
+  assert.throws(() => parseResume({ ...cv, projects: [{ name: 'X' }] }))
+  assert.equal(checks(cv).length, sections.length)
+  assert.equal(checks(cv)[sectionIndex('projects')], true)
 })
 test('no une párrafos de un texto sin cortes de línea', () => {
   const long = 'Lideré proyectos ' + 'con equipos diversos '.repeat(9) + 'de'

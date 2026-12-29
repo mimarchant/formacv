@@ -1,7 +1,15 @@
-import { blank, type Resume } from './defaults'
+import { blank, type Project, type Resume } from './defaults'
 
 type Block =
-  'header' | 'summary' | 'work' | 'edu' | 'skills' | 'langs' | 'extra' | 'other'
+  | 'header'
+  | 'summary'
+  | 'work'
+  | 'projects'
+  | 'edu'
+  | 'skills'
+  | 'langs'
+  | 'extra'
+  | 'other'
 const headings: Record<string, Block> = {
   perfil: 'summary',
   'perfil profesional': 'summary',
@@ -46,8 +54,11 @@ const headings: Record<string, Block> = {
   'datos personales': 'header',
   contacto: 'header',
   contact: 'header',
-  proyectos: 'other',
-  projects: 'other',
+  proyectos: 'projects',
+  'proyectos personales': 'projects',
+  'proyectos destacados': 'projects',
+  projects: 'projects',
+  'personal projects': 'projects',
   referencias: 'other',
   intereses: 'other',
 }
@@ -81,7 +92,7 @@ function unwrap(lines: string[], width: number, kind: Block) {
     const flows = open && (/^\p{Ll}/u.test(line) || connector.test(last))
     let join = long && !bullet.test(line)
     if (kind === 'summary') join &&= flows || last.length >= width * 0.8
-    else if (kind === 'work')
+    else if (kind === 'work' || kind === 'projects')
       join &&=
         !(period.test(last) && !bullet.test(last)) &&
         (flows || (open && !period.test(line) && /[.!?;]$/.test(line)))
@@ -213,6 +224,59 @@ function entries(lines: string[], education: boolean) {
   else flush()
   return rows
 }
+// Admite «Nombre — Tecnologías: descripción» y nombre, detalle y viñetas en
+// líneas separadas, como los exporta FormaCV.
+function projectEntries(lines: string[]) {
+  const rows: (Omit<Project, 'body'> & { body: string[] })[] = []
+  const add = (name = '') => {
+    rows.push({ name, tech: '', dates: '', link: '', body: [] })
+    return rows.at(-1)!
+  }
+  const sentence = (s: string) => /[.!?]$/.test(s) || s.length > 100
+  lines.forEach((raw, i) => {
+    let item = rows.at(-1)
+    if (bullet.test(raw)) {
+      ;(item ?? add()).body.push(raw.replace(bullet, ''))
+      return
+    }
+    const urls: string[] = []
+    let line = raw.replace(link, (match) => {
+      urls.push(match)
+      return ''
+    })
+    const dates =
+      line.match(period)?.[0] ?? line.match(/\b(?:19|20)\d{2}$/)?.[0] ?? ''
+    line = clean(line.replace(dates, ''))
+    const [, head, text] = line.match(/^([^:]{2,120}):\s+(.+)$/) ?? []
+    if (head && item && /^(?:tecnolog|herramient|stack|tech)/i.test(head))
+      item.tech ||= text
+    else if (head) {
+      const [name, ...tech] = split(head)
+      item = add(name)
+      item.tech = tech.join(', ')
+      item.body.push(text)
+    } else if (line) {
+      const parts = split(line)
+      const detail =
+        item &&
+        !item.tech &&
+        !item.body.length &&
+        (urls.length || dates || /,/.test(line) || bullet.test(lines[i + 1]))
+      if (item && sentence(line) && parts.length < 2) item.body.push(line)
+      else if (item && detail) item.tech = parts.join(', ')
+      else {
+        const rest = parts.slice(1).join(' — ')
+        item = add(parts[0])
+        if (sentence(rest)) item.body.push(rest)
+        else item.tech = rest
+      }
+    }
+    item ??= add()
+    item.dates ||= dates
+    item.link ||= urls.join(' | ')
+  })
+  return rows.map((row) => ({ ...row, body: row.body.join('\n') }))
+}
 export function importResume(text: string) {
   const cv = blank()
   const pending: string[] = []
@@ -220,6 +284,7 @@ export function importResume(text: string) {
     header: [],
     summary: [],
     work: [],
+    projects: [],
     edu: [],
     skills: [],
     langs: [],
@@ -232,9 +297,12 @@ export function importResume(text: string) {
     if (!line) continue
     const [candidate, ...rest] = line.split(':')
     const key = normalize(candidate)
-    // «Herramientas: Git» dentro de Habilidades es una categoría, no un título.
+    // «Herramientas: Git» dentro de Habilidades o de un proyecto es un detalle,
+    // no un título.
     const category =
-      block === 'skills' && headings[key] === 'skills' && rest.join('').trim()
+      (block === 'skills' || block === 'projects') &&
+      headings[key] === 'skills' &&
+      rest.join('').trim()
     if (Object.hasOwn(headings, key) && !category) {
       block = headings[key]
       if (block === 'other') pending.push(candidate)
@@ -254,6 +322,7 @@ export function importResume(text: string) {
     'langs',
     'extra',
     'work',
+    'projects',
     'other',
   ] as const)
     blocks[key] = unwrap(blocks[key], width, key)
@@ -261,7 +330,8 @@ export function importResume(text: string) {
     cv[key] = blocks[key].join('\n')
   const jobs = entries(blocks.work, false)
   const studies = entries(blocks.edu, true)
-  if (jobs.length + studies.length > 80)
+  cv.projects = projectEntries(blocks.projects)
+  if (jobs.length + studies.length + cv.projects.length > 80)
     throw Error(
       'Hay demasiadas entradas. Revisa los saltos de línea o importa un texto más corto.',
     )

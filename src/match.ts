@@ -1,27 +1,40 @@
-import type { Resume } from './defaults'
+import { sectionIndex, type Resume } from './defaults'
 import { normal, contains } from './keywords'
 
 export function analyze(cv: Resume) {
   const terms = new Map<string, string>()
   for (const term of cv.terms.split(/[,;\n]/))
     if (normal(term)) terms.set(normal(term), term.trim())
-  const jobs = cv.work.flatMap((j) =>
-    j.body
-      .split('\n')
-      .map((text) => ({ source: j.company || j.role || 'Experiencia', text })),
+  const jobs = [
+    ...cv.work.map((j) => ({
+      source: j.company || j.role || 'Experiencia',
+      body: j.body,
+    })),
+    ...cv.projects.map((p) => ({ source: p.name || 'Proyecto', body: p.body })),
+  ].flatMap(({ source, body }) =>
+    body.split('\n').map((text) => ({ source, text })),
   )
   const mentions = [
-    { source: 'Habilidades', text: cv.skills, section: 4 },
-    { source: 'Perfil', text: cv.summary, section: 1 },
-    { source: 'Cargo', text: cv.role, section: 0 },
-    { source: 'Idiomas', text: cv.langs, section: 5 },
-    { source: 'Certificaciones', text: cv.extra, section: 6 },
+    { source: 'Habilidades', text: cv.skills, section: sectionIndex('skills') },
+    { source: 'Perfil', text: cv.summary, section: sectionIndex('summary') },
+    { source: 'Cargo', text: cv.role, section: sectionIndex('name') },
+    { source: 'Idiomas', text: cv.langs, section: sectionIndex('langs') },
+    { source: 'Certificaciones', text: cv.extra, section: sectionIndex('extra') },
     ...cv.work.map((j) => ({
       source: 'Cargo anterior',
       text: j.role,
-      section: 2,
+      section: sectionIndex('work'),
     })),
-    ...cv.edu.map((e) => ({ source: 'Educación', text: e.degree, section: 3 })),
+    ...cv.projects.map((p) => ({
+      source: 'Proyecto',
+      text: p.name + ', ' + p.tech,
+      section: sectionIndex('projects'),
+    })),
+    ...cv.edu.map((e) => ({
+      source: 'Educación',
+      text: e.degree,
+      section: sectionIndex('edu'),
+    })),
   ]
   const evidence: { term: string; source: string; text: string }[] = []
   const mentioned: { term: string; source: string; section: number }[] = []
