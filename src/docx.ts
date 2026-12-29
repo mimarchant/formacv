@@ -1,4 +1,10 @@
-import { accents, headlineFont, initialDesign, type Design } from './design'
+import {
+  accents,
+  headlineFont,
+  initialDesign,
+  pageMargins,
+  type Design,
+} from './design'
 import type { Line } from './resume'
 const esc = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -90,14 +96,61 @@ const styleIds: Record<string, string> = {
   contact: 'Contacto',
   heading: 'Heading1',
   position: 'Heading2',
+  entry: 'Heading2',
   meta: 'Detalle',
   bullet: 'ListBullet',
 }
 const list = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
 
+// Tamaños en medios puntos y espacios en twips (1/20 de punto).
+const base = {
+  name: 48,
+  role: 29,
+  contact: 19,
+  heading: 23,
+  position: 23,
+  meta: 20,
+  body: 22,
+}
+const layouts = {
+  normal: {
+    size: base,
+    after: 65,
+    line: 280,
+    heading: 240,
+    position: 115,
+  },
+  compacto: {
+    size: base,
+    after: 35,
+    line: 250,
+    heading: 145,
+    position: 70,
+  },
+  ajustado: {
+    size: {
+      name: 38,
+      role: 23,
+      contact: 18,
+      heading: 20,
+      position: 20,
+      meta: 18,
+      body: 20,
+    },
+    after: 12,
+    line: 240,
+    heading: 100,
+    position: 45,
+  },
+}
+const twips = (mm: number) => Math.round((mm * 1440) / 25.4)
+const paperWidth = 11906
+
 function stylesXml(design: Design) {
   const accent = accents[design.accent].slice(1)
-  const compact = design.compact
+  const { size, after, line, ...space } = layouts[design.spacing]
+  // Fecha alineada al margen derecho.
+  const tab = paperWidth - 2 * twips(pageMargins(design).x)
   const centered = design.template === 'clasico'
   const font = (name: string) => {
     const f = esc(name)
@@ -113,35 +166,38 @@ function stylesXml(design: Design) {
   return (
     decl +
     `<w:styles xmlns:w="${ns}"><w:docDefaults><w:rPrDefault><w:rPr>${font(design.font)}<w:lang w:val="es-CL"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>` +
-    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="${compact ? 35 : 65}" w:line="${compact ? 250 : 280}" w:lineRule="auto"/></w:pPr>${run(22, '262B38')}</w:style>` +
+    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="${after}" w:line="${line}" w:lineRule="auto"/></w:pPr>${run(size.body, '262B38')}</w:style>` +
     style(
       'Title',
       'Title',
       keep + align,
       run(
-        design.template === 'editorial' ? 52 : 48,
+        size.name + (design.template === 'editorial' ? 4 : 0),
         '1C2134',
         font(headlineFont(design)) + '<w:b/>',
       ),
     ) +
-    style('Subtitle', 'Subtitle', align, run(29, accent)) +
-    style('Contacto', 'Contacto', align, run(19, '465065')) +
+    style('Subtitle', 'Subtitle', align, run(size.role, accent)) +
+    style('Contacto', 'Contacto', align, run(size.contact, '465065')) +
     style(
       'Heading1',
       'heading 1',
       keep +
         `<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="${accent}"/></w:pBdr>` +
-        before(compact ? 145 : 240) +
+        before(space.heading) +
         '<w:outlineLvl w:val="0"/>',
-      run(23, accent, '<w:b/><w:caps/>'),
+      run(size.heading, accent, '<w:b/><w:caps/>'),
     ) +
     style(
       'Heading2',
       'heading 2',
-      keep + before(compact ? 70 : 115) + '<w:outlineLvl w:val="1"/>',
-      run(23, '262B38', '<w:b/>'),
+      keep +
+        `<w:tabs><w:tab w:val="right" w:pos="${tab}"/></w:tabs>` +
+        before(space.position) +
+        '<w:outlineLvl w:val="1"/>',
+      run(size.position, '262B38', '<w:b/>'),
     ) +
-    style('Detalle', 'Detalle', keep, run(20, '465065')) +
+    style('Detalle', 'Detalle', keep, run(size.meta, '465065')) +
     style(
       'ListBullet',
       'List Bullet',
@@ -158,18 +214,32 @@ const numberingXml =
 function paragraph([kind, value]: Line) {
   const id = styleIds[kind]
   const bullet = kind === 'bullet'
-  const text = esc(bullet ? value.replace(/^•\s*/, '') : value)
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-    .replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')
+  const text = (raw: string) =>
+    '<w:t xml:space="preserve">' +
+    esc(raw)
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">') +
+    '</w:t>'
+  const [main, dates] =
+    kind === 'entry'
+      ? value.split('\t')
+      : [bullet ? value.replace(/^•\s*/, '') : value]
   return (
     '<w:p>' +
     (id
       ? `<w:pPr><w:pStyle w:val="${id}"/>${bullet ? list : ''}</w:pPr>`
       : '') +
-    `<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`
+    `<w:r>${text(main)}</w:r>` +
+    (dates
+      ? `<w:r><w:rPr><w:b w:val="0"/></w:rPr><w:tab/>${text(dates)}</w:r>`
+      : '') +
+    '</w:p>'
   )
 }
 export function makeWord(data: Line[], design = initialDesign()) {
+  const margins = pageMargins(design)
+  const x = twips(margins.x),
+    y = twips(margins.y)
   const part = (name: string, type: string) =>
     `<Override PartName="/word/${name}.xml" ContentType="${mime}${type}+xml"/>`
   const relation = (id: number, type: string, target: string) =>
@@ -198,7 +268,7 @@ export function makeWord(data: Line[], design = initialDesign()) {
       decl +
       `<w:document xmlns:w="${ns}"><w:body>` +
       data.map(paragraph).join('') +
-      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:bottom="900" w:left="960" w:right="960" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>',
+      `<w:sectPr><w:pgSz w:w="${paperWidth}" w:h="16838"/><w:pgMar w:top="${y}" w:bottom="${y}" w:left="${x}" w:right="${x}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`,
   })
 }
 export function docx(data: Line[], title: string, design = initialDesign()) {

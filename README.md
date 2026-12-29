@@ -19,7 +19,7 @@ Ejecuta `npm test` para comprobar el orden de lectura, las coincidencias y la ge
 
 Pulsa **Borrar ejemplo** para reemplazar el perfil ficticio. Registra cada logro en una línea distinta. La pestaña **Revisión ATS** propone términos de la oferta según su frecuencia. Puedes corregirlos y agregar frases separadas por comas. La comparación ignora diferencias de mayúsculas y tildes, pero puede omitir sinónimos. No pronostica decisiones de contratación.
 
-En **Diseño** puedes cambiar la plantilla, la tipografía del cuerpo, el color y el espaciado. Las tres variantes mantienen una sola columna. Los encabezados y saltos de página pueden variar según el procesador de texto y las fuentes disponibles. En **Revisión ATS**, selecciona una sección para volver directamente a sus campos. Si personalizas los términos, puedes recuperar la lista automática con **Volver a sugerir términos**.
+En **Diseño** puedes cambiar la plantilla, la tipografía del cuerpo, el color y el espaciado. Las tres variantes mantienen una sola columna. El espaciado **Ajustado** reduce márgenes y texto, y reúne cargo, empresa y fecha en una línea. La vista previa usa las medidas del PDF e indica cuántas páginas ocupa. En Word puede variar. Los encabezados y saltos de página pueden variar según el procesador de texto y las fuentes disponibles. En **Revisión ATS**, selecciona una sección para volver directamente a sus campos. Si personalizas los términos, puedes recuperar la lista automática con **Volver a sugerir términos**.
 
 En **Descargar CV**, elige Word o usa la impresión del navegador para guardar un PDF en A4. Desactiva encabezados y pies de página. Revisa los saltos de página en la vista de impresión.
 

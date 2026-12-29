@@ -1,5 +1,5 @@
 import { blank, demo, type Resume } from './defaults'
-import { accents, fonts, initialDesign, templates } from './design'
+import { accents, fonts, initialDesign, spacings, templates } from './design'
 import { suggest } from './keywords'
 
 export const stages = [
@@ -96,7 +96,11 @@ export function parseResume(value: unknown): Resume {
         (k) => k === d.accent,
       ) as typeof style.accent) || style.accent
     style.font = fonts.find((f) => f === d.font) ?? style.font
-    style.compact = d.compact === true
+    // Los CV anteriores guardaban el espaciado como `compact`.
+    style.spacing =
+      (Object.keys(spacings).find(
+        (k) => k === d.spacing,
+      ) as typeof style.spacing) ?? (d.compact === true ? 'compacto' : 'normal')
     cv.design = style
   }
   return cv
