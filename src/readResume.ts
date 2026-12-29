@@ -42,6 +42,20 @@ export async function wordXml(bytes: Uint8Array) {
     throw new ReadError('El documento Word contiene elementos no admitidos.')
   return xml
 }
+// Las viñetas de Word son formato y no aparecen en el texto del párrafo.
+function isListItem(p: Element) {
+  const child = (el: Element | undefined, name: string) =>
+    Array.from(el?.children ?? []).find((c) => c.localName === name)
+  const value = (el: Element | undefined) =>
+    el?.getAttributeNS(el.namespaceURI, 'val') ?? ''
+  const props = child(p, 'pPr')
+  const style = value(child(props, 'pStyle'))
+  if (child(props, 'outlineLvl') || /^(heading|t[ií]tulo|title)/i.test(style))
+    return false
+  const id = child(child(props, 'numPr'), 'numId')
+  if (id) return value(id) !== '0'
+  return /^(ListBullet|Listaconvietas)/i.test(style)
+}
 function wordText(xml: string) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   if (
@@ -56,6 +70,8 @@ function wordText(xml: string) {
     if (el.namespaceURI !== doc.documentElement.namespaceURI) continue
     switch (el.localName) {
       case 'p':
+        parts.push(isListItem(el) ? '\n• ' : '\n')
+        break
       case 'br':
       case 'cr':
         parts.push('\n')

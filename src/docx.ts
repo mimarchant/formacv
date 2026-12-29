@@ -1,4 +1,4 @@
-import { accents, headlineFont, initialDesign } from './design'
+import { accents, headlineFont, initialDesign, type Design } from './design'
 import type { Line } from './resume'
 const esc = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -76,93 +76,128 @@ function archive(files: Record<string, string>) {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   })
 }
-export function makeWord(data: Line[], design = initialDesign()) {
+const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const office = 'http://schemas.openxmlformats.org/officeDocument/2006'
+const packageNs = 'http://schemas.openxmlformats.org/package/2006'
+const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.'
+
+// Estilo de Word de cada tipo de línea. Los títulos permiten navegar el
+// documento y reconocer sus secciones. El texto normal no lleva estilo.
+const styleIds: Record<string, string> = {
+  name: 'Title',
+  role: 'Subtitle',
+  contact: 'Contacto',
+  heading: 'Heading1',
+  position: 'Heading2',
+  meta: 'Detalle',
+  bullet: 'ListBullet',
+}
+const list = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+
+function stylesXml(design: Design) {
   const accent = accents[design.accent].slice(1)
-  const centered = design.template === 'clasico'
   const compact = design.compact
-  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  const ps = data
-    .map(([c, text]) => {
-      const size =
-        (
-          {
-            name: design.template === 'editorial' ? 52 : 48,
-            role: 29,
-            contact: 19,
-            heading: 23,
-            position: 23,
-            meta: 20,
-          } as Record<string, number>
-        )[c] || 22
-      const bold = ['name', 'heading', 'position'].includes(c),
-        keep = ['heading', 'position', 'name', 'meta'].includes(c)
-      const color =
-        c === 'heading' || c === 'role'
-          ? accent
-          : c === 'name'
-            ? '1C2134'
-            : c === 'meta' || c === 'contact'
-              ? '465065'
-              : '262B38'
-      const font = c === 'name' ? headlineFont(design) : design.font
-      const align = centered && ['name', 'role', 'contact'].includes(c)
-      const before =
-        c === 'heading'
-          ? compact
-            ? 145
-            : 240
-          : c === 'position'
-            ? compact
-              ? 70
-              : 115
-            : 0
-      const safe = esc(c === 'heading' ? text.toUpperCase() : text)
-        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-        .replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')
-      return (
-        '<w:p><w:pPr>' +
-        (keep ? '<w:keepNext/>' : '') +
-        (c === 'heading'
-          ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' +
-            accent +
-            '" /></w:pBdr>'
-          : '') +
-        '<w:spacing w:before="' +
-        before +
-        '" w:after="' +
-        (compact ? 35 : 65) +
-        '" w:line="' +
-        (compact ? 250 : 280) +
-        '"  w:lineRule="auto"/>' +
-        (c === 'bullet' ? '<w:ind w:left="260" w:hanging="210"/>' : '') +
-        (align ? '<w:jc w:val="center"/>' : '') +
-        '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="' +
-        esc(font) +
-        '" w:hAnsi="' +
-        esc(font) +
-        '"/>' +
-        (bold ? '<w:b/>' : '') +
-        '<w:color w:val="' +
-        color +
-        '"/><w:sz w:val="' +
-        size +
-        '"/></w:rPr><w:t xml:space="preserve">' +
-        safe +
-        '</w:t></w:r></w:p>'
-      )
-    })
-    .join('')
+  const centered = design.template === 'clasico'
+  const font = (name: string) => {
+    const f = esc(name)
+    return `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/>`
+  }
+  const run = (size: number, color: string, extra = '') =>
+    `<w:rPr>${extra}<w:color w:val="${color}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>`
+  const style = (id: string, name: string, pPr: string, rPr: string) =>
+    `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${pPr}</w:pPr>${rPr}</w:style>`
+  const keep = '<w:keepNext/>'
+  const align = centered ? '<w:jc w:val="center"/>' : ''
+  const before = (value: number) => `<w:spacing w:before="${value}"/>`
+  return (
+    decl +
+    `<w:styles xmlns:w="${ns}"><w:docDefaults><w:rPrDefault><w:rPr>${font(design.font)}<w:lang w:val="es-CL"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>` +
+    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="${compact ? 35 : 65}" w:line="${compact ? 250 : 280}" w:lineRule="auto"/></w:pPr>${run(22, '262B38')}</w:style>` +
+    style(
+      'Title',
+      'Title',
+      keep + align,
+      run(
+        design.template === 'editorial' ? 52 : 48,
+        '1C2134',
+        font(headlineFont(design)) + '<w:b/>',
+      ),
+    ) +
+    style('Subtitle', 'Subtitle', align, run(29, accent)) +
+    style('Contacto', 'Contacto', align, run(19, '465065')) +
+    style(
+      'Heading1',
+      'heading 1',
+      keep +
+        `<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="${accent}"/></w:pBdr>` +
+        before(compact ? 145 : 240) +
+        '<w:outlineLvl w:val="0"/>',
+      run(23, accent, '<w:b/><w:caps/>'),
+    ) +
+    style(
+      'Heading2',
+      'heading 2',
+      keep + before(compact ? 70 : 115) + '<w:outlineLvl w:val="1"/>',
+      run(23, '262B38', '<w:b/>'),
+    ) +
+    style('Detalle', 'Detalle', keep, run(20, '465065')) +
+    style(
+      'ListBullet',
+      'List Bullet',
+      list + '<w:ind w:left="260" w:hanging="210"/>',
+      '',
+    ) +
+    '</w:styles>'
+  )
+}
+const numberingXml =
+  decl +
+  `<w:numbering xmlns:w="${ns}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="260" w:hanging="210"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+
+function paragraph([kind, value]: Line) {
+  const id = styleIds[kind]
+  const bullet = kind === 'bullet'
+  const text = esc(bullet ? value.replace(/^•\s*/, '') : value)
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+    .replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')
+  return (
+    '<w:p>' +
+    (id
+      ? `<w:pPr><w:pStyle w:val="${id}"/>${bullet ? list : ''}</w:pPr>`
+      : '') +
+    `<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`
+  )
+}
+export function makeWord(data: Line[], design = initialDesign()) {
+  const part = (name: string, type: string) =>
+    `<Override PartName="/word/${name}.xml" ContentType="${mime}${type}+xml"/>`
+  const relation = (id: number, type: string, target: string) =>
+    `<Relationship Id="rId${id}" Type="${office}/relationships/${type}" Target="${target}"/>`
+  const relations = (items: string) =>
+    decl +
+    `<Relationships xmlns="${packageNs}/relationships">${items}</Relationships>`
   return archive({
     '[Content_Types].xml':
       decl +
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
-    '_rels/.rels':
-      decl +
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+      `<Types xmlns="${packageNs}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      part('document', 'document.main') +
+      part('styles', 'styles') +
+      part('numbering', 'numbering') +
+      '</Types>',
+    '_rels/.rels': relations(
+      relation(1, 'officeDocument', 'word/document.xml'),
+    ),
+    'word/_rels/document.xml.rels': relations(
+      relation(1, 'styles', 'styles.xml') +
+        relation(2, 'numbering', 'numbering.xml'),
+    ),
+    'word/styles.xml': stylesXml(design),
+    'word/numbering.xml': numberingXml,
     'word/document.xml':
       decl +
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-      ps +
+      `<w:document xmlns:w="${ns}"><w:body>` +
+      data.map(paragraph).join('') +
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:bottom="900" w:left="960" w:right="960" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>',
   })
 }
