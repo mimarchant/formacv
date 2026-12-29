@@ -757,6 +757,55 @@ test('abre los CV guardados antes de Proyectos y valida los nuevos', () => {
   assert.equal(checks(cv).length, sections.length)
   assert.equal(checks(cv)[sectionIndex('projects')], true)
 })
+test('reconoce títulos combinados, cursos en lista y la ciudad junto al contacto', () => {
+  const { cv, pending } = importResume(`Ana Lagos Rivera
+Desarrolladora Full Stack | Python, Flask, Vue, Node.js
+Santiago, Chile | Teléfono: +56 9 0000 0000 | Correo: ana@example.com
+LinkedIn: https://www.linkedin.com/in/ana-demo | GitHub:
+https://github.com/ana-demo
+Proyectos Destacados
+Ruta Verde | Vue, Node.js | 2026
+• Planificador de viajes en bicicleta.
+• Repositorio: https://github.com/ana-demo/ruta
+Otros proyectos: Agenda Escolar (Python, Flask, MySQL, 2023 – 2024) y un Gestor de
+Solicitudes Internas (PHP, MySQL, 2021).
+Habilidades Técnicas
+• Lenguajes: Python, JavaScript
+• Herramientas: Docker, Git
+Educación y Certificaciones
+• Analista Programadora Computacional | Instituto Profesional Central | Titulada |
+Octubre 2016
+• Fundamentos de la nube | Academia Norte | 2026
+• Vue: de cero a experta | Academia Sur | 46 horas | En curso (2026)
+• Flask con Python 3 | Academia Sur | 34 horas
+Idiomas
+Español: nativo | Inglés: básico`)
+  assert.equal(cv.role, 'Desarrolladora Full Stack | Python, Flask, Vue, Node.js')
+  assert.equal(cv.city, 'Santiago, Chile')
+  assert.equal(cv.skills, 'Lenguajes: Python, JavaScript\nHerramientas: Docker, Git')
+  assert.deepEqual(
+    cv.edu.map((e) => [e.degree, e.school, e.dates]),
+    [
+      [
+        'Analista Programadora Computacional',
+        'Instituto Profesional Central',
+        'Octubre 2016',
+      ],
+      ['Fundamentos de la nube', 'Academia Norte', '2026'],
+      ['Vue: de cero a experta', 'Academia Sur', 'En curso (2026)'],
+      ['Flask con Python 3', 'Academia Sur', ''],
+    ],
+  )
+  assert.equal(pending, 'Titulada\n46 horas\n34 horas')
+  assert.equal(cv.projects[0].link, 'https://github.com/ana-demo/ruta')
+  assert.equal(cv.projects[0].body, 'Planificador de viajes en bicicleta.')
+  assert.equal(cv.projects[0].dates, '2026')
+  assert.equal(
+    cv.projects[1].body,
+    'Agenda Escolar (Python, Flask, MySQL, 2023 – 2024) y un Gestor de Solicitudes Internas (PHP, MySQL, 2021).',
+  )
+  assert.match(cv.langs, /Inglés: básico/)
+})
 test('no une párrafos de un texto sin cortes de línea', () => {
   const long = 'Lideré proyectos ' + 'con equipos diversos '.repeat(9) + 'de'
   const { cv } = importResume(
