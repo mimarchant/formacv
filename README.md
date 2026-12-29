@@ -69,6 +69,8 @@ La aplicación en Pages usa los bindings `AI` y `QUOTAS` (D1) de `wrangler.jsonc
 - `src/AtsReview.vue` presenta los campos pendientes y las coincidencias.
 - `src/defaults.ts` define los tipos, el perfil vacío y los ejemplos ficticios.
 - `src/resume.ts` comparte el orden del contenido entre vista previa y exportación.
+- `src/Privacy.vue` contiene la página `/#privacidad`. Actualízala si cambia el tratamiento de datos.
+- `src/contact.ts` define el nombre y correo públicos. Si alguno está vacío, la sección de contacto no se muestra.
 - `src/keywords.ts` extrae y normaliza términos.
 - `src/docx.ts` genera en memoria el documento de Word.
 

@@ -640,6 +640,14 @@ dialog #content > button {
   padding: 12px;
   border: 1px solid var(--border);
 }
+dialog .privacyLink {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 14px;
+}
+.privacyLink a {
+  color: #5438b8;
+}
 dialog label {
   margin-top: 15px;
 }

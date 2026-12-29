@@ -8,6 +8,7 @@ import {
   defineAsyncComponent,
 } from 'vue'
 import Landing from './Landing.vue'
+import Privacy from './Privacy.vue'
 import DesignPanel from './DesignPanel.vue'
 import MyResumes from './MyResumes.vue'
 
@@ -54,21 +55,26 @@ const cv = computed({
   },
 })
 const home = ref(location.hash !== '#editor')
+const privacy = ref(location.hash === '#privacidad')
 const untouched = computed(
   () =>
     book.value.active === baseId &&
     JSON.stringify(cv.value) === JSON.stringify(demo()),
 )
 watchEffect(() => {
-  document.title = home.value
-    ? 'FormaCV · Crea y evalúa tu currículum con IA'
-    : cv.value.title + ' · FormaCV'
+  document.title = privacy.value
+    ? 'Privacidad · FormaCV'
+    : home.value
+      ? 'FormaCV · Crea y evalúa tu currículum con IA'
+      : cv.value.title + ' · FormaCV'
 })
 window.addEventListener('hashchange', () => {
   const next = location.hash !== '#editor'
-  if (next !== home.value) {
+  const nextPrivacy = location.hash === '#privacidad'
+  if (next !== home.value || nextPrivacy !== privacy.value) {
     dialog.value?.close()
     home.value = next
+    privacy.value = nextPrivacy
     window.scrollTo(0, 0)
   }
 })
@@ -183,8 +189,9 @@ function printCV() {
 </script>
 <template>
   <div class="workspace" :class="{ wide }">
+    <Privacy v-if="privacy" />
     <Landing
-      v-if="home"
+      v-else-if="home"
       :resume="!untouched"
       @start="startBlank"
       @show="show"
@@ -371,6 +378,9 @@ function printCV() {
           <button @click="show('rename')">Cambiar nombre</button>
           <button @click="show('reset')">Empezar de cero</button>
           <button @click="show('example')">Cargar datos de ejemplo</button>
+          <p class="privacyLink">
+            <a href="#privacidad">Cómo tratamos tus datos</a>
+          </p>
         </template>
         <template v-else-if="mode === 'rename'">
           <label
