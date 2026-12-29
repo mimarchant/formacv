@@ -3,7 +3,9 @@ import { normal, contains } from './keywords'
 
 export type Line = [kind: string, value: string]
 
-export function buildLines(cv: Resume) {
+// Con `oneLine`, cada entrada reúne su título, detalle y fecha en una línea.
+// Un tabulador separa la fecha, que se alinea a la derecha.
+export function buildLines(cv: Resume, oneLine = false) {
   const lines: Line[] = []
   function add(type: string, value: string) {
     if (value.trim()) lines.push([type, value.trim()])
@@ -25,6 +27,15 @@ export function buildLines(cv: Resume) {
       .map((v) => v.trim())
       .filter(Boolean)
       .join('  |  ')
+  function entry(title: string, details: string[], dates: string) {
+    if (!oneLine) {
+      add('position', title)
+      add('meta', join(...details.slice(0, 1), dates, ...details.slice(1)))
+      return
+    }
+    const label = [title.trim(), join(...details)].filter(Boolean).join(' — ')
+    add('entry', [label, dates.trim()].filter(Boolean).join('\t'))
+  }
   add('name', cv.name)
   add('role', cv.role)
   add('contact', join(cv.city, cv.email, cv.phone))
@@ -33,8 +44,7 @@ export function buildLines(cv: Resume) {
   const jobs = cv.work.filter((job) => Object.values(job).some((v) => v.trim()))
   if (jobs.length) add('heading', 'Experiencia laboral')
   for (const job of jobs) {
-    add('position', job.role)
-    add('meta', join(job.company, job.dates))
+    entry(job.role, [job.company], job.dates)
     bullets(job.body)
   }
   const projects = cv.projects.filter((item) =>
@@ -42,8 +52,7 @@ export function buildLines(cv: Resume) {
   )
   if (projects.length) add('heading', 'Proyectos')
   for (const item of projects) {
-    add('position', item.name)
-    add('meta', join(item.tech, item.dates, item.link))
+    entry(item.name, [item.tech, item.link], item.dates)
     bullets(item.body)
   }
   const studies = cv.edu.filter((item) =>
@@ -51,8 +60,7 @@ export function buildLines(cv: Resume) {
   )
   if (studies.length) add('heading', 'Educación')
   for (const item of studies) {
-    add('position', item.degree)
-    add('meta', join(item.school, item.dates))
+    entry(item.degree, [item.school], item.dates)
   }
   section('Habilidades', cv.skills)
   section('Idiomas', cv.langs)

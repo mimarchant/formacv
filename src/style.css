@@ -541,26 +541,26 @@ legend {
 #paper {
   width: 794px;
   min-height: 1123px;
-  padding: 60px 64px;
   transform-origin: top left;
   font:
-    16px/1.48 var(--font),
+    11pt/1.48 var(--font),
     Arial,
     sans-serif;
   color: #2e3344;
   overflow-wrap: anywhere;
-  --gap: 27px;
+  position: relative;
+  --gap: 18px;
 }
-#paper.compact {
+#paper.compacto {
   line-height: 1.32;
-  --gap: 17px;
+  --gap: 12px;
 }
 #paper p {
   white-space: pre-line;
 }
 #paper .name {
   font:
-    700 46px/1.12 var(--headline),
+    700 27pt/1.12 var(--headline),
     Georgia,
     serif;
   color: #1c2134;
@@ -568,7 +568,7 @@ legend {
   break-after: avoid;
 }
 #paper .role {
-  font-size: 21px;
+  font-size: 15pt;
   font-weight: 600;
   color: var(--accent);
   margin: 6px 0 12px;
@@ -579,16 +579,15 @@ legend {
 }
 #paper.moderno .name {
   font-family: var(--font), Arial, sans-serif;
-  font-size: 41px;
 }
 #paper .contact {
-  font-size: 14px;
+  font-size: 10pt;
   line-height: 1.6;
   color: #4b5268;
 }
 #paper .heading {
   font:
-    700 16px/1.4 Arial,
+    700 11pt/1.4 Arial,
     sans-serif;
   color: var(--accent);
   letter-spacing: 1.5px;
@@ -605,14 +604,14 @@ legend {
   border-top: 1px solid color-mix(in srgb, var(--accent) 34%, white);
 }
 #paper .position {
-  font-size: 18px;
+  font-size: 12pt;
   color: #1c2134;
   font-weight: bold;
   margin-top: 14px;
   break-after: avoid;
 }
 #paper .meta {
-  font-size: 15px;
+  font-size: 10pt;
   color: #4e566a;
   margin: 2px 0 6px;
   break-after: avoid;
@@ -623,8 +622,46 @@ legend {
   margin-top: 4px;
   break-inside: avoid;
 }
-#paper.compact .bullet {
+#paper.compacto .bullet {
   margin-top: 2px;
+}
+#paper .entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: #1c2134;
+  font-weight: bold;
+  margin-top: 5px;
+  break-after: avoid;
+}
+#paper .entry span + span {
+  flex: none;
+  color: #4e566a;
+  font-weight: normal;
+}
+#paper.ajustado {
+  font-size: 10pt;
+  line-height: 1.17;
+  --gap: 7px;
+}
+#paper.ajustado .name {
+  font-size: 20pt;
+}
+#paper.ajustado .role {
+  font-size: 11.5pt;
+  margin: 2px 0 4px;
+}
+#paper.ajustado .contact {
+  font-size: 9pt;
+  line-height: 1.35;
+}
+#paper.ajustado .heading {
+  font-size: 10pt;
+  line-height: 1.25;
+  margin-bottom: 3px;
+}
+#paper.ajustado .bullet {
+  margin-top: 1px;
 }
 dialog {
   width: min(440px, 94%);
@@ -811,10 +848,6 @@ dialog label {
     font-size: 21px;
   }
 }
-@page {
-  size: A4;
-  margin: 16mm 17mm;
-}
 @media print {
   header,
   #side,
@@ -841,29 +874,5 @@ dialog label {
     overflow: visible !important;
     background: white !important;
     box-shadow: none !important;
-  }
-  #paper {
-    font-size: 11pt;
-    --gap: 18px;
-  }
-  #paper.compact {
-    --gap: 12px;
-  }
-  #paper .name,
-  #paper.moderno .name {
-    font-size: 27pt;
-  }
-  #paper .role {
-    font-size: 15pt;
-  }
-  #paper .heading {
-    font-size: 11pt;
-  }
-  #paper .position {
-    font-size: 12pt;
-  }
-  #paper .contact,
-  #paper .meta {
-    font-size: 10pt;
   }
 }

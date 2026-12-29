@@ -109,7 +109,10 @@ const tab = ref(0)
 const editor = ref<InstanceType<typeof ResumeEditor>>()
 const wide = ref(false)
 const scroll = ref<HTMLElement>()
-const lines = computed(() => buildLines(cv.value))
+const lines = computed(() =>
+  buildLines(cv.value, cv.value.design.spacing === 'ajustado'),
+)
+const pages = ref(1)
 const complete = computed(() => checks(cv.value))
 const dialog = ref<HTMLDialogElement>()
 const title = ref('')
@@ -284,7 +287,11 @@ function printCV() {
               :complete="complete"
               @reset="show('reset')"
             />
-            <DesignPanel v-show="tab === 1" v-model="cv.design" />
+            <DesignPanel
+              v-show="tab === 1"
+              v-model="cv.design"
+              :pages="pages"
+            />
             <AtsReview
               v-show="tab === 2"
               v-model="cv"
@@ -303,6 +310,7 @@ function printCV() {
           :lines="lines"
           :wide="wide"
           @toggle="wide = !wide"
+          @pages="pages = $event"
         />
       </main>
       <button id="mobile" @click="wide = !wide">

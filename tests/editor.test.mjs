@@ -42,7 +42,7 @@ test('Word conserva el texto y los ajustes de la plantilla sin tablas ni imágen
   Object.assign(cv.design, {
     template: 'clasico',
     accent: 'Petróleo',
-    compact: true,
+    spacing: 'compacto',
     font: 'Georgia',
   })
   const blob = makeWord(buildLines(cv), cv.design)
@@ -95,7 +95,7 @@ test('migra un borrador y mantiene cada copia y estado independientes', () => {
   const copy = tailor(book.items[0].cv, ' Postulación ', offer)
   copy.cv.work[0].body = 'Otro logro'
   copy.cv.edu[0].degree = 'Otro título'
-  copy.cv.design.compact = !original.design.compact
+  copy.cv.design.spacing = 'compacto'
   copy.stage = 'Entrevista'
   book.items.push(copy)
   book.active = copy.id
@@ -684,7 +684,11 @@ Sur
   ])
   assert.equal(cv.langs, 'Español nativo')
   assert.deepEqual(
-    cv.work.map((j) => [j.role, j.company, j.body && j.body.split('\n').length]),
+    cv.work.map((j) => [
+      j.role,
+      j.company,
+      j.body && j.body.split('\n').length,
+    ]),
     [
       ['Desarrolladora Senior', 'Norte', ''],
       ['Desarrolladora', 'Norte', 3],
@@ -701,7 +705,13 @@ const project = {
 }
 test('los proyectos se exportan, se importan y cuentan como evidencia', () => {
   const original = demo()
-  const second = { ...project, name: 'Faro', tech: 'React', dates: '', link: '' }
+  const second = {
+    ...project,
+    name: 'Faro',
+    tech: 'React',
+    dates: '',
+    link: '',
+  }
   original.projects = [project, second]
   const lines = buildLines(original)
   const titles = lines.filter(([k]) => k === 'heading').map(([, v]) => v)
@@ -747,6 +757,38 @@ Ingeniería | Universidad Central | 2020`)
   )
   assert.equal(cv.edu.length, 1)
 })
+test('el espaciado ajustado reúne cada entrada en una línea y se puede reimportar', async () => {
+  const original = demo()
+  original.projects = [project]
+  original.design.spacing = 'ajustado'
+  const lines = buildLines(original, true)
+  assert.ok(!lines.some(([kind]) => kind === 'position' || kind === 'meta'))
+  assert.deepEqual(
+    lines.find(([kind]) => kind === 'entry'),
+    ['entry', 'Desarrolladora Frontend — Nube Digital\tMar 2023 – Actualidad'],
+  )
+  const text = lines.map(([, v]) => v.replace('\t', ' ')).join('\n')
+  const { cv } = importResume(text)
+  for (const key of ['work', 'edu', 'projects'])
+    assert.deepEqual(cv[key], original[key], key)
+  const { unzipSync, strFromU8 } = await import('fflate')
+  const blob = makeWord(lines, original.design)
+  const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+  const xml = strFromU8(files['word/document.xml'])
+  assert.match(xml, /Nube Digital<\/w:t><\/w:r><w:r>.*?<w:tab\/>.*?Mar 2023/)
+  assert.match(xml, /w:left="737"/)
+})
+test('convierte el espaciado de los CV anteriores', () => {
+  const old = (compact) => ({
+    ...demo(),
+    design: { template: 'moderno', compact },
+  })
+  assert.equal(parseResume(old(true)).design.spacing, 'compacto')
+  assert.equal(parseResume(old(false)).design.spacing, 'normal')
+  const cv = demo()
+  cv.design.spacing = 'ajustado'
+  assert.equal(parseResume(cv).design.spacing, 'ajustado')
+})
 test('abre los CV guardados antes de Proyectos y valida los nuevos', () => {
   const { projects, ...old } = demo()
   assert.deepEqual(parseResume(old), demo())
@@ -780,9 +822,15 @@ Octubre 2016
 • Flask con Python 3 | Academia Sur | 34 horas
 Idiomas
 Español: nativo | Inglés: básico`)
-  assert.equal(cv.role, 'Desarrolladora Full Stack | Python, Flask, Vue, Node.js')
+  assert.equal(
+    cv.role,
+    'Desarrolladora Full Stack | Python, Flask, Vue, Node.js',
+  )
   assert.equal(cv.city, 'Santiago, Chile')
-  assert.equal(cv.skills, 'Lenguajes: Python, JavaScript\nHerramientas: Docker, Git')
+  assert.equal(
+    cv.skills,
+    'Lenguajes: Python, JavaScript\nHerramientas: Docker, Git',
+  )
   assert.deepEqual(
     cv.edu.map((e) => [e.degree, e.school, e.dates]),
     [

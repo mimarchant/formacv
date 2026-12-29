@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { accents, templates, fonts, initialDesign, type Design } from './design'
+import {
+  accents,
+  templates,
+  fonts,
+  spacings,
+  initialDesign,
+  type Design,
+} from './design'
 import Icon from './Icon.vue'
 const design = defineModel<Design>({ required: true })
+defineProps<{ pages: number }>()
 </script>
 <template>
   <section class="panel">
@@ -61,13 +69,24 @@ const design = defineModel<Design>({ required: true })
     <fieldset>
       <legend>Espaciado</legend>
       <div class="choices">
-        <button :aria-pressed="!design.compact" @click="design.compact = false">
-          Normal
-        </button>
-        <button :aria-pressed="design.compact" @click="design.compact = true">
-          Compacto
+        <button
+          v-for="(label, key) in spacings"
+          :key="key"
+          :aria-pressed="design.spacing === key"
+          @click="design.spacing = key"
+        >
+          {{ label }}
         </button>
       </div>
+      <p class="help" role="status">
+        {{
+          pages < 2
+            ? 'Tu CV ocupa 1 página.'
+            : design.spacing === 'ajustado'
+              ? `Tu CV ocupa ${pages} páginas. Para reducirlo, prueba la tipografía Calibri o resume los trabajos más antiguos.`
+              : `Tu CV ocupa ${pages} páginas. Prueba «Ajustado» para acercarlo a una.`
+        }}
+      </p>
     </fieldset>
     <button class="link" @click="design = initialDesign()">
       Restablecer diseño
