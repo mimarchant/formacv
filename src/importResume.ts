@@ -64,6 +64,14 @@ const headings: Record<string, Block> = {
 }
 const normalize = (s: string) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+// Un título combinado, como «Educación y certificaciones», usa la sección de
+// su primera parte.
+function findBlock(key: string): Block | undefined {
+  if (Object.hasOwn(headings, key)) return headings[key]
+  const parts = key.split(/\s+(?:y|e|and)\s+|\s*[&/]\s*/)
+  if (parts.length === 2 && parts.every((p) => Object.hasOwn(headings, p)))
+    return headings[parts[0]]
+}
 const clean = (s: string) =>
   s.replace(/^[\s|·•,–—-]+|[\s|·•,–—-]+$/gu, '').trim()
 const split = (line: string) =>
@@ -74,10 +82,14 @@ const split = (line: string) =>
 const period =
   /(?:\b(?:(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|set|oct|nov|dic|dec)[a-z]{0,7}\.?\s+(?:de\s+)?|\d{1,2}[/.])?(?:19|20)\d{2})\s*(?:-|–|—|hasta|\ba\b|to)\s*(?:(?:(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|set|oct|nov|dic|dec)[a-z]{0,7}\.?\s+(?:de\s+)?|\d{1,2}[/.])?(?:19|20)\d{2}|actualidad|presente|actual|hoy|present|current|en curso)\b/i
 const bullet = /^[-•▪*●–]\s*/
-const link =
-  /(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/)[^\s|·•,]+/gi
+const linkLabel =
+  /^(?:repositorio|repo|github|demo|enlace|link|sitio(?: web)?|web|url|código)?\s*:?$/i
+// Una fecha de estudios puede ser un año, un mes con año o «En curso».
+const studyDate =
+  /\ben curso(?:\s*\((?:19|20)\d{2}\))?|(?:\b(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|set|oct|nov|dic|dec)[a-z]{0,7}\.?\s+(?:de\s+)?)?\b(?:19|20)\d{2}\b/i
+const link = /(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/)[^\s|·•,]+/gi
 const connector =
-  /(?:[,(/]|\s(?:de|del|al?|el|la|los|las|un|una|y|e|o|u|en|con|sin|por|para|que|su|sus|the|an|of|and|or|to|in|on|with|for))$/i
+  /(?:[,(/|]|\s(?:de|del|al?|el|la|los|las|un|una|y|e|o|u|en|con|sin|por|para|que|su|sus|the|an|of|and|or|to|in|on|with|for))$/i
 const label = /^[^,:]{2,40}:/
 // Un PDF corta los párrafos al llegar al margen. Une esas líneas para que la
 // continuación de un logro no se importe como otro logro. El ancho se estima
@@ -94,8 +106,11 @@ function unwrap(lines: string[], width: number, kind: Block) {
     if (kind === 'summary') join &&= flows || last.length >= width * 0.8
     else if (kind === 'work' || kind === 'projects')
       join &&=
-        !(period.test(last) && !bullet.test(last)) &&
-        (flows || (open && !period.test(line) && /[.!?;]$/.test(line)))
+        flows ||
+        (open &&
+          (bullet.test(last) || !period.test(last)) &&
+          !period.test(line) &&
+          /[.!?;]$/.test(line))
     else join &&= flows && !label.test(line)
     if (join) result[result.length - 1] += ' ' + line
     else result.push(line)
@@ -104,10 +119,11 @@ function unwrap(lines: string[], width: number, kind: Block) {
   return result
 }
 function header(cv: Resume, lines: string[], pending: string[]) {
-  const rest: string[] = []
+  const rest: { s: string; row: number; contact: boolean }[] = []
   const links: string[] = []
-  for (let line of lines) {
-    line = line.replace(link, (match) => {
+  for (const [row, raw] of lines.entries()) {
+    let contact = false
+    let line = raw.replace(link, (match) => {
       links.push(match)
       return ''
     })
@@ -118,6 +134,7 @@ function header(cv: Resume, lines: string[], pending: string[]) {
       const match = line.match(pattern)?.[0]
       if (match && !cv[key] && !period.test(match)) {
         cv[key] = match.trim()
+        contact = true
         line = line.replace(match, '')
       }
     }
@@ -132,22 +149,38 @@ function header(cv: Resume, lines: string[], pending: string[]) {
       ...line
         .split(/\s*[|·•]\s*/)
         .map(clean)
-        .filter(Boolean),
+        .filter(Boolean)
+        .map((s) => ({ s, row, contact })),
     )
   }
+  // La ciudad suele estar junto al correo o al teléfono. Una lista de
+  // tecnologías también tiene comas, por eso se busca primero ahí.
+  const place = (s: string) =>
+    /^[^,]+(?:,\s*\p{L}[^,]*){1,2}$/u.test(s) &&
+    !s.includes('@') &&
+    s.length < 55
+  const city = rest.findIndex((item) => item.contact && place(item.s))
+  if (city >= 0) cv.city = rest.splice(city, 1)[0].s
+  let roleRow = -1
   cv.link = links.join(' | ')
-  for (const s of rest) {
+  for (const { s, row } of rest) {
     if (s.length > 110 || bullet.test(s)) {
       pending.push(s)
       continue
     }
-    if (!cv.city && /,\s*\p{L}/u.test(s) && !s.includes('@') && s.length < 55) {
+    if (row === roleRow && s.includes(',') && !place(s)) {
+      cv.role += ' | ' + s
+      continue
+    }
+    if (!cv.city && place(s)) {
       cv.city = s
       continue
     }
     if (!cv.name && /^[\p{L} .’'-]{2,75}$/u.test(s) && !cv.role) cv.name = s
-    else if (!cv.role) cv.role = s
-    else if (!cv.city && s.length < 55) cv.city = s
+    else if (!cv.role) {
+      cv.role = s
+      roleRow = row
+    } else if (!cv.city && s.length < 55) cv.city = s
     else pending.push(s)
   }
 }
@@ -161,11 +194,27 @@ function entries(lines: string[], education: boolean) {
     rows.push({ title, org, dates: '', body })
     waiting = []
   }
-  for (const line of lines) {
+  for (const raw of lines) {
     const prev = rows.at(-1)
+    let line = raw
+    if (education && bullet.test(raw)) {
+      const item = raw.replace(bullet, '')
+      const parts = split(item)
+      // Una lista de cursos, con o sin fecha.
+      if (parts.length >= 2 && !period.test(item) && !studyDate.test(item)) {
+        flush()
+        const [title, org, ...body] = parts
+        rows.push({ title, org, dates: '', body })
+        continue
+      }
+      if (parts.length >= 2 || studyDate.test(item)) {
+        flush()
+        line = item
+      }
+    }
     const date =
       line.match(period)?.[0] ??
-      (education ? line.match(/\b(?:19|20)\d{2}\b/)?.[0] : undefined)
+      (education ? line.match(studyDate)?.[0] : undefined)
     if (bullet.test(line)) {
       if (prev && waiting.length && !waiting.some((l) => split(l).length > 1)) {
         prev.body.push(...waiting)
@@ -236,7 +285,13 @@ function projectEntries(lines: string[]) {
   lines.forEach((raw, i) => {
     let item = rows.at(-1)
     if (bullet.test(raw)) {
-      ;(item ?? add()).body.push(raw.replace(bullet, ''))
+      item ??= add()
+      const text = raw.replace(bullet, '')
+      const found = text.match(link)
+      // «Repositorio: https://…» es el enlace del proyecto.
+      if (found && linkLabel.test(text.replace(link, '').trim()))
+        item.link = [item.link, ...found].filter(Boolean).join(' | ')
+      else item.body.push(text)
       return
     }
     const urls: string[] = []
@@ -244,10 +299,13 @@ function projectEntries(lines: string[]) {
       urls.push(match)
       return ''
     })
+    let [, head = '', text = ''] = line.match(/^([^:]{2,120}):\s+(.+)$/) ?? []
+    // Las fechas dentro de una descripción forman parte de la frase.
+    const title = head || (sentence(line) && split(line).length < 2 ? '' : line)
     const dates =
-      line.match(period)?.[0] ?? line.match(/\b(?:19|20)\d{2}$/)?.[0] ?? ''
+      title.match(period)?.[0] ?? title.match(/\b(?:19|20)\d{2}\)?$/)?.[0] ?? ''
+    if (head) head = clean(head.replace(dates, ''))
     line = clean(line.replace(dates, ''))
-    const [, head, text] = line.match(/^([^:]{2,120}):\s+(.+)$/) ?? []
     if (head && item && /^(?:tecnolog|herramient|stack|tech)/i.test(head))
       item.tech ||= text
     else if (head) {
@@ -297,14 +355,15 @@ export function importResume(text: string) {
     if (!line) continue
     const [candidate, ...rest] = line.split(':')
     const key = normalize(candidate)
+    const found = findBlock(key)
     // «Herramientas: Git» dentro de Habilidades o de un proyecto es un detalle,
     // no un título.
     const category =
       (block === 'skills' || block === 'projects') &&
-      headings[key] === 'skills' &&
+      found === 'skills' &&
       rest.join('').trim()
-    if (Object.hasOwn(headings, key) && !category) {
-      block = headings[key]
+    if (found && !category) {
+      block = found
       if (block === 'other') pending.push(candidate)
       line = rest.join(':').trim()
       if (!line) continue
@@ -323,11 +382,12 @@ export function importResume(text: string) {
     'extra',
     'work',
     'projects',
+    'edu',
     'other',
   ] as const)
     blocks[key] = unwrap(blocks[key], width, key)
   for (const key of ['summary', 'skills', 'langs', 'extra'] as const)
-    cv[key] = blocks[key].join('\n')
+    cv[key] = blocks[key].map((line) => line.replace(bullet, '')).join('\n')
   const jobs = entries(blocks.work, false)
   const studies = entries(blocks.edu, true)
   cv.projects = projectEntries(blocks.projects)
