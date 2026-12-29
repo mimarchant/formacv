@@ -63,12 +63,45 @@ const split = (line: string) =>
 const period =
   /(?:\b(?:(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|set|oct|nov|dic|dec)[a-z]{0,7}\.?\s+(?:de\s+)?|\d{1,2}[/.])?(?:19|20)\d{2})\s*(?:-|–|—|hasta|\ba\b|to)\s*(?:(?:(?:ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|set|oct|nov|dic|dec)[a-z]{0,7}\.?\s+(?:de\s+)?|\d{1,2}[/.])?(?:19|20)\d{2}|actualidad|presente|actual|hoy|present|current|en curso)\b/i
 const bullet = /^[-•▪*●–]\s*/
+const link =
+  /(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/)[^\s|·•,]+/gi
+const connector =
+  /(?:[,(/]|\s(?:de|del|al?|el|la|los|las|un|una|y|e|o|u|en|con|sin|por|para|que|su|sus|the|an|of|and|or|to|in|on|with|for))$/i
+const label = /^[^,:]{2,40}:/
+// Un PDF corta los párrafos al llegar al margen. Une esas líneas para que la
+// continuación de un logro no se importe como otro logro. El ancho se estima
+// con la línea más larga. Sobre 160 caracteres se asume texto sin cortes.
+function unwrap(lines: string[], width: number, kind: Block) {
+  if (width > 160) return lines
+  const result: string[] = []
+  let last = ''
+  for (const line of lines) {
+    const long = last.length >= Math.max(40, width * 0.7)
+    const open = !/[.!?;:]$/.test(last)
+    const flows = open && (/^\p{Ll}/u.test(line) || connector.test(last))
+    let join = long && !bullet.test(line)
+    if (kind === 'summary') join &&= flows || last.length >= width * 0.8
+    else if (kind === 'work')
+      join &&=
+        !(period.test(last) && !bullet.test(last)) &&
+        (flows || (open && !period.test(line) && /[.!?;]$/.test(line)))
+    else join &&= flows && !label.test(line)
+    if (join) result[result.length - 1] += ' ' + line
+    else result.push(line)
+    last = line
+  }
+  return result
+}
 function header(cv: Resume, lines: string[], pending: string[]) {
   const rest: string[] = []
+  const links: string[] = []
   for (let line of lines) {
+    line = line.replace(link, (match) => {
+      links.push(match)
+      return ''
+    })
     for (const [key, pattern] of [
       ['email', /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i],
-      ['link', /(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/)[^\s|·]+/i],
       ['phone', /(?:\+?\d[\d ().-]{6,}\d)/],
     ] as const) {
       const match = line.match(pattern)?.[0]
@@ -79,7 +112,7 @@ function header(cv: Resume, lines: string[], pending: string[]) {
     }
     line = clean(
       line.replace(
-        /\b(?:tel[eé]fono|tel|celular|correo(?: electrónico)?|email|e-mail|phone|linkedin|ubicación|dirección|nombre(?: completo)?|cargo)\s*:\s*/gi,
+        /\b(?:tel[eé]fono|tel|celular|correo(?: electrónico)?|email|e-mail|phone|linkedin|github|portafolio|ubicación|dirección|nombre(?: completo)?|cargo)\s*:\s*/gi,
         '',
       ),
     )
@@ -91,6 +124,7 @@ function header(cv: Resume, lines: string[], pending: string[]) {
         .filter(Boolean),
     )
   }
+  cv.link = links.join(' | ')
   for (const s of rest) {
     if (s.length > 110 || bullet.test(s)) {
       pending.push(s)
@@ -198,7 +232,10 @@ export function importResume(text: string) {
     if (!line) continue
     const [candidate, ...rest] = line.split(':')
     const key = normalize(candidate)
-    if (Object.hasOwn(headings, key)) {
+    // «Herramientas: Git» dentro de Habilidades es una categoría, no un título.
+    const category =
+      block === 'skills' && headings[key] === 'skills' && rest.join('').trim()
+    if (Object.hasOwn(headings, key) && !category) {
       block = headings[key]
       if (block === 'other') pending.push(candidate)
       line = rest.join(':').trim()
@@ -207,6 +244,19 @@ export function importResume(text: string) {
     blocks[block].push(line)
   }
   header(cv, blocks.header, pending)
+  const width = Math.max(
+    0,
+    ...text.split(/\r?\n/).map((line) => line.trim().length),
+  )
+  for (const key of [
+    'summary',
+    'skills',
+    'langs',
+    'extra',
+    'work',
+    'other',
+  ] as const)
+    blocks[key] = unwrap(blocks[key], width, key)
   for (const key of ['summary', 'skills', 'langs', 'extra'] as const)
     cv[key] = blocks[key].join('\n')
   const jobs = entries(blocks.work, false)
