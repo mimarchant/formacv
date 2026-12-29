@@ -85,6 +85,9 @@ function back() {
           <p>
             Experiencias detectadas · {{ cv.work.length }}<br />Estudios
             detectados · {{ cv.edu.length }}<br />
+            <template v-if="cv.projects.length"
+              >Proyectos detectados · {{ cv.projects.length }}<br
+            /></template>
             Verifica los cargos, las empresas y las fechas. Tu CV actual se
             conservará.
           </p>

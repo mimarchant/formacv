@@ -14,6 +14,12 @@ export function buildLines(cv: Resume) {
       add('body', value)
     }
   }
+  function bullets(body: string) {
+    for (const line of body.split('\n')) {
+      const text = line.replace(/^\s*[-•*]\s*/, '').trim()
+      if (text) add('bullet', '• ' + text)
+    }
+  }
   const join = (...values: string[]) =>
     values
       .map((v) => v.trim())
@@ -29,10 +35,16 @@ export function buildLines(cv: Resume) {
   for (const job of jobs) {
     add('position', job.role)
     add('meta', join(job.company, job.dates))
-    for (const line of job.body.split('\n')) {
-      const text = line.replace(/^\s*[-•*]\s*/, '').trim()
-      if (text) add('bullet', '• ' + text)
-    }
+    bullets(job.body)
+  }
+  const projects = cv.projects.filter((item) =>
+    Object.values(item).some((v) => v.trim()),
+  )
+  if (projects.length) add('heading', 'Proyectos')
+  for (const item of projects) {
+    add('position', item.name)
+    add('meta', join(item.tech, item.dates, item.link))
+    bullets(item.body)
   }
   const studies = cv.edu.filter((item) =>
     Object.values(item).some((v) => v.trim()),
@@ -48,6 +60,7 @@ export function buildLines(cv: Resume) {
   return lines
 }
 
+// Sigue el orden de `sections`.
 export function checks(cv: Resume): boolean[] {
   return [
     !!(
@@ -67,6 +80,8 @@ export function checks(cv: Resume): boolean[] {
             j.body.trim()
           ),
       ),
+    cv.projects.length > 0 &&
+      cv.projects.every((p) => !!(p.name.trim() && p.body.trim())),
     cv.edu.length > 0 &&
       cv.edu.every(
         (e) => !!(e.degree.trim() && e.school.trim() && e.dates.trim()),

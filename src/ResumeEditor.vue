@@ -169,6 +169,62 @@ function remove(items: unknown[], i: number) {
               + Agregar estudios
             </button>
           </template>
+          <template v-else-if="key === 'projects'">
+            <div v-for="(item, n) in cv.projects" :key="n" class="fields">
+              <div class="full row">
+                <strong>Proyecto {{ n + 1 }}</strong>
+                <div class="row">
+                  <button v-if="n > 0" @click="move(cv.projects, n)">
+                    Subir
+                  </button>
+                  <button class="danger" @click="remove(cv.projects, n)">
+                    Eliminar
+                  </button>
+                </div>
+              </div>
+              <label class="full"
+                >Nombre del proyecto<input v-model="item.name"
+              /></label>
+              <label class="full"
+                >Tecnologías o herramientas<input
+                  v-model="item.tech"
+                  placeholder="Ej. Vue, TypeScript, PostgreSQL"
+              /></label>
+              <label
+                >Enlace<input v-model="item.link" placeholder="Opcional"
+              /></label>
+              <label
+                >Periodo<input v-model="item.dates" placeholder="Opcional"
+              /></label>
+              <label class="full"
+                >Descripción
+                <textarea
+                  v-model="item.body"
+                  rows="4"
+                  placeholder="Qué resuelve, qué hiciste y con qué resultado. Una idea por línea."
+                ></textarea>
+              </label>
+              <RewriteButton
+                v-if="!reviewing && item.body.trim()"
+                mode="experience"
+                v-model="item.body"
+              />
+            </div>
+            <button
+              class="add"
+              @click="
+                cv.projects.push({
+                  name: '',
+                  tech: '',
+                  dates: '',
+                  link: '',
+                  body: '',
+                })
+              "
+            >
+              + Agregar proyecto
+            </button>
+          </template>
           <div v-else class="fields">
             <label class="full"
               >{{ title }}

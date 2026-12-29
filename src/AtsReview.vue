@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { sections, type Resume } from './defaults'
+import { sections, sectionIndex, type Resume } from './defaults'
 import { suggest } from './keywords'
 import { analyze, prioritize } from './match'
 import CompatibilityPanel from './CompatibilityPanel.vue'
 import Icon from './Icon.vue'
 const cv = defineModel<Resume>({ required: true })
 defineEmits<{ edit: [index: number]; adapt: []; upload: []; audit: [] }>()
-defineProps<{ complete: boolean[]; isBase: boolean }>()
+const props = defineProps<{ complete: boolean[]; isBase: boolean }>()
 const initiallyEmpty = !cv.value.job
 const result = computed(() => analyze(cv.value))
 const proposal = computed(() => prioritize(cv.value))
@@ -36,13 +36,21 @@ function restoreOrder() {
   if (undo.value) apply(undo.value.previous)
   undo.value = undefined
 }
-const tips = [
-  'Completa nombre, cargo, correo válido y teléfono.',
-  'Agrega un resumen de tu experiencia.',
-  'Completa cargo, empresa, fechas y logros.',
-  'Indica título, institución y periodo.',
-  'Incluye habilidades relevantes.',
-]
+const basics = computed(() =>
+  (
+    [
+      ['name', 'Completa nombre, cargo, correo válido y teléfono.'],
+      ['summary', 'Agrega un resumen de tu experiencia.'],
+      ['work', 'Completa cargo, empresa, fechas y logros.'],
+      ['edu', 'Indica título, institución y periodo.'],
+      ['skills', 'Incluye habilidades relevantes.'],
+    ] as const
+  ).map(([key, tip]) => {
+    const index = sectionIndex(key)
+    const done = props.complete[index]
+    return { index, done, text: done ? sections[index][1] : tip }
+  }),
+)
 function changeOffer(event: Event) {
   const automatic =
     !cv.value.terms.trim() || cv.value.terms === suggest(cv.value.job)
@@ -131,7 +139,7 @@ function changeOffer(event: Event) {
           Si tienes esa experiencia, describe dónde la aplicaste y qué resultado
           obtuviste.
         </p>
-        <button class="link" @click="$emit('edit', 2)">
+        <button class="link" @click="$emit('edit', sectionIndex('work'))">
           Editar experiencia
         </button>
       </div>
@@ -161,18 +169,16 @@ function changeOffer(event: Event) {
     <div class="checklist">
       <div class="row">
         <h2>Secciones básicas</h2>
-        <strong>{{ complete.slice(0, 5).filter(Boolean).length }} de 5</strong>
+        <strong>{{ basics.filter((b) => b.done).length }} de {{ basics.length }}</strong>
       </div>
       <button
-        v-for="(tip, i) in tips"
-        :key="tip"
+        v-for="{ index, done, text } in basics"
+        :key="index"
         class="flag"
-        :class="{ warn: !complete[i] }"
-        @click="$emit('edit', i)"
+        :class="{ warn: !done }"
+        @click="$emit('edit', index)"
       >
-        <Icon :name="complete[i] ? 'check' : 'warn'" />{{
-          complete[i] ? sections[i][1] : tip
-        }}<span class="space" /><Icon name="pen" />
+        <Icon :name="done ? 'check' : 'warn'" />{{ text }}<span class="space" /><Icon name="pen" />
       </button>
     </div>
   </section>

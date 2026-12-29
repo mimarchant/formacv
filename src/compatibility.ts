@@ -35,6 +35,10 @@ export function prepare(cv: Resume): Payload {
       [j.role, j.dates].filter(Boolean).join(' · '),
       j.body,
     ]),
+    ...cv.projects.flatMap((p) => [
+      [p.name, p.tech, p.dates].filter(Boolean).join(' · '),
+      p.body,
+    ]),
     ...cv.edu.map((e) => [e.degree, e.dates].filter(Boolean).join(' · ')),
     cv.skills,
     cv.langs,
