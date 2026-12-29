@@ -646,6 +646,59 @@ test('importa títulos en inglés, periodos y datos sin clasificar', () => {
   assert.equal(cv.skills, 'Vue, Git')
   assert.match(pending, /Mi proyecto/)
 })
+test('une las líneas cortadas por el PDF sin mezclar logros, cargos ni categorías', () => {
+  const { cv, pending } = importResume(`Ana Lagos
+Desarrolladora Frontend
+Santiago, Chile | ana@example.com
+linkedin.com/in/ana-demo | github.com/ana-demo
+Perfil Profesional
+Desarrolladora con experiencia en aplicaciones web para comercio, salud y educación con Vue.
+Me interesan el rendimiento, la accesibilidad y las pruebas automatizadas en equipos que usan
+TypeScript.
+Habilidades Técnicas
+Lenguajes: TypeScript, JavaScript, Python
+Calidad y entrega: pruebas unitarias, integración continua, análisis estático, SEO técnico,
+WCAG 2.2
+Herramientas: Git, Figma
+Idiomas: Español nativo
+Experiencia Laboral
+Desarrolladora Senior — Norte Abr 2026 – Actualidad
+Desarrolladora — Norte May 2025 – Feb 2026
+• Desarrollé formularios de varios pasos con validación, junto a módulos y componentes
+reutilizables.
+• Documenté los estándares del equipo y creé una guía completa de uso del sistema de diseño
+Prisma con ejemplos accesibles.
+• Coordiné la migración completa de los sitios públicos y privados hacia la plataforma nueva
+Desarrolladora Web
+Sur
+2020 – 2022
+• Automaticé pagos`)
+  assert.equal(cv.link, 'linkedin.com/in/ana-demo | github.com/ana-demo')
+  assert.equal(pending, '')
+  assert.ok(!cv.summary.includes('\n'))
+  assert.deepEqual(cv.skills.split('\n'), [
+    'Lenguajes: TypeScript, JavaScript, Python',
+    'Calidad y entrega: pruebas unitarias, integración continua, análisis estático, SEO técnico, WCAG 2.2',
+    'Herramientas: Git, Figma',
+  ])
+  assert.equal(cv.langs, 'Español nativo')
+  assert.deepEqual(
+    cv.work.map((j) => [j.role, j.company, j.body && j.body.split('\n').length]),
+    [
+      ['Desarrolladora Senior', 'Norte', ''],
+      ['Desarrolladora', 'Norte', 3],
+      ['Desarrolladora Web', 'Sur', 1],
+    ],
+  )
+})
+test('no une párrafos de un texto sin cortes de línea', () => {
+  const long = 'Lideré proyectos ' + 'con equipos diversos '.repeat(9) + 'de'
+  const { cv } = importResume(
+    `Perfil\n${long}\nOtro párrafo\nExperiencia\nAnalista | Norte | 2020 - 2022\n• ${long}\n• Otro logro`,
+  )
+  assert.equal(cv.summary.split('\n').length, 2)
+  assert.equal(cv.work[0].body.split('\n').length, 2)
+})
 test('conserva logros, cargos y periodos de varios empleos', () => {
   const { cv } = importResume(
     'Experiencia laboral\nAnalista - Norte - 2023 - Actualidad\nPreparé informes.\nDesarrolladora\nSur\n2020–2022\n• Automaticé pagos\nIdiomas: Inglés B2',
